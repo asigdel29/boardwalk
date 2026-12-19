@@ -1,6 +1,7 @@
 // Lettering: every sign in the city is one row of a single black and white texture.
 import { CanvasTexture, LinearMipmapLinearFilter, NearestFilter, RedFormat } from 'three';
 import { ALL_TEXTS } from './texts';
+import { typeface } from './typeface';
 
 /** Width and height of the texture in pixels. */
 const [WIDTH, HEIGHT] = [1024, 2048];
@@ -28,11 +29,9 @@ signTexture.magFilter = NearestFilter;
 signTexture.minFilter = LinearMipmapLinearFilter;
 signTexture.anisotropy = 4;
 
-/** Loads the typeface and writes every text; the page and each worker must wait for it before they build solids. */
+/** Writes every text; the page and each worker must wait for it before they build solids. */
 export async function drawSigns(): Promise<void> {
-  const face = new FontFace('ChiKareGo2', `url(${import.meta.env.BASE_URL}ChiKareGo2.woff2)`);
-  (globalThis.document?.fonts ?? (globalThis as unknown as { fonts: FontFaceSet }).fonts).add(face);
-  await face.load();
+  await typeface;
   const pen = canvas.getContext('2d')!;
   pen.font = '32px ChiKareGo2';
   pen.textBaseline = 'middle';

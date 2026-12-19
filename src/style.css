@@ -6,6 +6,9 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #000;
 #root {
   display: flex;
   flex-direction: column;
+}
+
+body {
   color: #000;
   font: 24px/1 ChiKareGo2, monospace;
   -webkit-font-smoothing: none;
@@ -52,6 +55,7 @@ button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 .alert p { margin: 0 8px 14px; line-height: 1.15; }
 .alert dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0 8px 18px; }
 .alert dd { margin: 0; }
+.alert label { display: block; margin: 0 8px 14px; font-size: 16px; accent-color: #000; }
 .alert button {
   display: block;
   min-width: 120px;
@@ -64,15 +68,34 @@ button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 }
 .alert button:active { background: #000; color: #fff; }
 
+/* Small window below the menu, which leaves room for the thumbs. */
+.question {
+  position: fixed;
+  top: 48px;
+  left: 50%;
+  translate: -50% 0;
+  width: min(440px, calc(100vw - 24px));
+  padding: 10px 14px;
+  background: #fff;
+  border: 2px solid #000;
+  font-size: 16px;
+  line-height: 1.15;
+}
+.question p { margin: 0 0 8px; }
+.question details { float: left; padding: 14px 0; }
+.question details[open] { float: none; padding: 0; }
+.question summary { cursor: pointer; }
+.question button { float: right; margin-left: 10px; }
+
 /* Round rectangles of the period for the controls over the picture. */
-.pad button, .status button, .paper button {
+.pad button, .status button, .paper button, .question button {
   min-height: 44px;
   padding: 0 16px;
   background: #fff;
   border: 2px solid #000;
   border-radius: 10px;
 }
-.pad button:active, .status button:active { background: #000; color: #fff; }
+.pad button:active, .status button:active, .question button:active { background: #000; color: #fff; }
 .pad {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));

@@ -54,8 +54,10 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 | `src/game.ts`, `src/ride.ts` | Player, camera, sword and rides |
 | `src/chess.ts`, `src/match.ts` | Rules and opponent, and the figures on the giant board |
 | `src/net.ts`, `server/` | Other players, and the relay that connects them |
-| `src/sheet.ts`, `src/Paper.tsx` | The paper that tears |
-| `src/picture.ts`, `src/main.tsx` | Scene, menu and dialogs |
+| `src/report.ts`, `api/error.ts` | Error log |
+| `src/visitor.ts`, `src/telemetry.ts`, `api/consent.ts` | Question about cookies, and the recording after a yes |
+| `src/main.ts`, `src/sheet.ts`, `src/paper.ts` | Start of the page, and the paper that tears |
+| `src/picture.ts`, `src/App.tsx` | Scene, menu and dialogs |
 
 ## Relay
 
@@ -66,8 +68,35 @@ The relay makes a certificate for this computer when it starts. This certificate
 To use a relay on a public server:
 
 1. Get a certificate for the name of the server.
-2. Start the relay with `-addr :4433`, `-cert` and `-key` for the certificate files, and `-origin` for the address of the page.
-3. Set `VITE_RELAY` to the address of the relay, for example `https://relay.example:4433`, and build the page.
+2. Start the relay with `-addr :4433`, `-cert` and `-key` for the certificate files, and `-origin` for the address of the page. The server must accept UDP. `server/Dockerfile` makes a container.
+3. Add the address of the relay to `connect-src` in `vercel.json`.
+4. Set `VITE_RELAY` to the address of the relay, for example `https://relay.example:4433`, and build the page.
+
+You can start one relay on each continent. Put all addresses in `VITE_RELAY` with a space between them. The page calls all of them and keeps the first that answers. Players on different relays do not see each other.
+
+## Deploy
+
+`vercel.json` has the settings for Vercel: the build, the tests, the security headers and the cache. Import the repository in Vercel. Vercel then builds each pull request as a preview, and builds `main` as the public site. If a test fails, Vercel does not publish the build.
+
+Set these in the project on Vercel:
+
+| Setting | Use |
+| --- | --- |
+| Web Analytics, Speed Insights | Switch them on. They count visits and measure loading times without cookies. |
+| System environment variables | Let the build read them. The error log then shows the version. |
+| `VITE_POSTHOG_KEY` | Key of a PostHog project in the United States. Without it, the site records no visits and asks no question. |
+| `VITE_RELAY` | Addresses of the relays. Without it, each player is alone. |
+
+In the PostHog project, switch on the recording of visits, and switch on the setting that discards IP addresses.
+
+## Privacy
+
+- The page asks before it records a visit. Before a yes, it gets no code of PostHog and sends nothing to it.
+- The site has one cookie with the name `visitor`. It does not exist before an answer. It stays for half a year, and the player can change the answer in Help.
+- After a yes, the cookie has a random number. PostHog gets this number, so that it can connect the visits of one person. A later version of the site can use it to remember its visitors.
+- After a no, the cookie has only the word `no`.
+- A browser with Global Privacy Control gives a no at each visit, without a question.
+- The error log has no data about the visitor, so it also works without a yes. The server of the site sends a copy to PostHog if `VITE_POSTHOG_KEY` is there.
 
 ## Credits
 

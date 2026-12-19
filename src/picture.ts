@@ -83,18 +83,25 @@ export class Picture {
     if (import.meta.env.DEV) Object.assign(window, { game, camera: this.camera, renderer: this.renderer });
   }
 
-  /** Puts the canvas in its place in the page and draws from now on; the callback gets the texts around the picture. */
-  start(stage: HTMLElement, onHud: (hud: Hud) => void): void {
+  /**
+   * Puts the canvas in its place in the page and draws from now on. The first callback gets the texts around the picture,
+   * and the second one hears that the graphics processor is not there or is gone.
+   */
+  start(stage: HTMLElement, onHud: (hud: Hud) => void, onLoss: (reason: unknown) => void): void {
     this.onHud = onHud;
+    this.renderer.onDeviceLost = ({ api, message }: { api: string; message: string }) => {
+      void this.renderer.setAnimationLoop(null);
+      onLoss(new Error(`${api} device lost: ${message}`));
+    };
     const { domElement } = this.renderer;
     domElement.ariaLabel = 'City on a chessboard';
     stage.append(domElement);
     this.game.listen(domElement, this.camera);
-    void this.renderer.setAnimationLoop((now: number) => {
+    this.renderer.setAnimationLoop((now: number) => {
       this.fit(stage);
       this.draw(Math.min((now - this.last) / 1000, 0.05));
       this.last = now;
-    });
+    }).catch(onLoss);
   }
 
   /** Gives the canvas the size of its place. */

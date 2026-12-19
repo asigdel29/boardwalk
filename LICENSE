@@ -26,6 +26,6 @@ The city plan in src/city.ts is a changed copy of an example save of
 https://github.com/amilich/isometric-city (MIT License, Copyright (c) 2025
 amilich). The permission and the disclaimer above also apply to that copy.
 
-The typeface public/ChiKareGo2.woff2 is ChiKareGo2 by Giles Booth. Its licence
+The typeface src/ChiKareGo2.woff2 is ChiKareGo2 by Giles Booth. Its licence
 is Creative Commons Attribution, not the MIT License.
 https://www.pentacom.jp/pentacom/bitfontmaker2/gallery/?id=3780

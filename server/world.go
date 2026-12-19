@@ -2,6 +2,7 @@
 package main
 
 import (
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -13,6 +14,9 @@ const (
 
 	// maxWorlds limits the memory and the traffic of the relay.
 	maxWorlds = 10
+
+	// maxFromAddress is the number of guests from one address, enough for a school or an office.
+	maxFromAddress = 40
 
 	// stateSize is the length of a state: a sequence number, the place, the heading and the pose.
 	// The relay does not read more than the sequence number; src/net.ts has the full layout.
@@ -117,6 +121,51 @@ func (w *world) broadcast(tick byte) {
 // lobby holds all worlds and fills them in order.
 type lobby struct {
 	worlds [maxWorlds]world
+	// limit is the number of guests that one address may have.
+	limit int
+	mu    sync.Mutex
+	// crowd is the number of guests from each address; the mutex protects it.
+	crowd map[netip.Prefix]int
+}
+
+// admit counts a new guest from an address, or returns false when too many are here from that address already.
+// Without this limit, one visitor could take the places in all worlds.
+func (l *lobby) admit(from netip.Prefix) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.crowd[from] >= l.limit {
+		return false
+	}
+	if l.crowd == nil {
+		l.crowd = map[netip.Prefix]int{}
+	}
+	l.crowd[from]++
+	return true
+}
+
+// release forgets one guest from an address.
+func (l *lobby) release(from netip.Prefix) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.crowd[from]--
+	if l.crowd[from] == 0 {
+		delete(l.crowd, from)
+	}
+}
+
+// network gives the address of a connection; one home usually owns all IPv6 addresses with the same first 64 bits.
+func network(remote string) netip.Prefix {
+	at, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return netip.Prefix{}
+	}
+	address := at.Addr().Unmap()
+	bits := 64
+	if address.Is4() {
+		bits = 32
+	}
+	prefix, _ := address.Prefix(bits)
+	return prefix
 }
 
 // join puts a new guest in the first world with a free slot, or returns false when all worlds are full.

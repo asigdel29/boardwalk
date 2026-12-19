@@ -5,10 +5,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"net"
 	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,6 +68,110 @@ func TestLobby(t *testing.T) {
 	}
 }
 
+// TestAdmit checks that one address cannot take all places, and that its places come back.
+func TestAdmit(t *testing.T) {
+	l := &lobby{limit: 3}
+	home, other := network("[2001:db8:1:2::9]:50000"), network("203.0.113.7:50000")
+	if home != network("[2001:db8:1:2:ffff::1]:60000") || home == other {
+		t.Fatalf("networks %v and %v", home, other)
+	}
+	for range l.limit {
+		if !l.admit(home) {
+			t.Fatal("a guest below the limit was refused")
+		}
+	}
+	if l.admit(home) || !l.admit(other) {
+		t.Fatal("the limit must hold for one address and not for the others")
+	}
+	l.release(home)
+	if !l.admit(home) {
+		t.Fatal("a place did not come back")
+	}
+}
+
+// TestTogether lets guests move, come and go at the same time, next to a guest that reads nothing. It checks three things.
+// Nothing blocks for ever. A snapshot has each state that was complete before its start, and no state from later
+// (so the states are linearizable). And every slot and every place of an address comes back.
+func TestTogether(t *testing.T) {
+	const movers, steps = 8, 20000
+	l := &lobby{limit: maxGuests}
+	w := &l.worlds[0]
+	stuck, _, _ := w.join()
+	var begun, done [movers]atomic.Uint32
+	var moving, churning sync.WaitGroup
+	var ended atomic.Bool
+	watcher, _, _ := w.join()
+	for i := range movers {
+		g, _, _ := w.join()
+		moving.Go(func() {
+			for n := uint32(1); n <= steps; n++ {
+				begun[i].Store(n)
+				w.store(g, binary.BigEndian.AppendUint32([]byte{byte(n), 0, 0, 0, 0, 0}, n))
+				done[i].Store(n)
+			}
+		})
+	}
+	for range 4 {
+		churning.Go(func() {
+			from := network("203.0.113.7:50000")
+			for !ended.Load() {
+				if !l.admit(from) {
+					t.Error("a place of an address did not come back")
+					return
+				}
+				home, g, slot, _ := l.join()
+				home.store(g, make([]byte, stateSize))
+				home.leave(slot)
+				l.release(from)
+			}
+		})
+	}
+	looks := 0
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		go func() { moving.Wait(); ended.Store(true) }()
+		for last := false; !last; {
+			last = ended.Load()
+			var floor [movers]uint32
+			for i := range floor {
+				floor[i] = done[i].Load()
+			}
+			w.broadcast(0)
+			body := (<-watcher.news).body
+			for at := 0; at < len(body); at += stateSize {
+				// The first two slots belong to the guest that reads nothing and to the watcher.
+				i := int(body[at]) - 2
+				if i >= movers {
+					continue
+				}
+				looks++
+				if n := binary.BigEndian.Uint32(body[at+stateSize-4:]); n < floor[i] || n > begun[i].Load() {
+					t.Errorf("mover %d: state %d is not between %d and %d", i, n, floor[i], begun[i].Load())
+				}
+			}
+		}
+		churning.Wait()
+	}()
+	select {
+	case <-finished:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the relay stands still")
+	}
+	if looks < 1000 || len(stuck.news) != 1 {
+		t.Fatalf("the test looked at %d states only", looks)
+	}
+	here := 0
+	for _, g := range w.guests {
+		if g != nil {
+			here++
+		}
+	}
+	if here != movers+2 || len(l.crowd) != 0 {
+		t.Fatalf("%d guests and %d addresses stayed", here, len(l.crowd))
+	}
+}
+
 // TestIsTrusted checks which web origins may connect.
 func TestIsTrusted(t *testing.T) {
 	for origin, want := range map[string]bool{
@@ -89,7 +195,7 @@ func TestFullWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rooms := &lobby{}
+	rooms := &lobby{limit: maxGuests}
 	go rooms.run()
 	server := newServer(rooms, certificate, func(r *http.Request) bool { return isTrusted(r.Header.Get("Origin"), "") })
 	go server.Serve(socket)
@@ -112,15 +218,20 @@ func TestFullWorld(t *testing.T) {
 	var ages []time.Duration
 	var all sync.WaitGroup
 	for range maxGuests {
-		// The listener refuses connections when too many arrive at the same moment; a browser then tries again.
+		// The listener refuses connections when too many arrive at the same moment.
 		time.Sleep(5 * time.Millisecond)
 		all.Go(func() {
 			session, err := dial("http://localhost:5180")
+			for err != nil && ctx.Err() == nil {
+				// A busy computer loses packets of a new connection. The page then calls again, and so does this guest.
+				session, err = dial("http://localhost:5180")
+			}
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			defer session.CloseWithError(0, "")
+			// Guests stay until the end of the test, because a slower one still has to see the full world.
+			t.Cleanup(func() { _ = session.CloseWithError(0, "") })
 			go func() {
 				for seq := byte(0); ctx.Err() == nil && session.Context().Err() == nil; seq++ {
 					// The state carries its time of departure in milliseconds.
