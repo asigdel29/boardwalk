@@ -11,6 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   evidence:
+    # Dependabot writes its own text, and its changes have no visible effect.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
