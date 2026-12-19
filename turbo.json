@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "build": {
+      "outputs": ["dist/**"],
+      "env": ["VERCEL_GIT_COMMIT_SHA"],
+      "tags": ["ci"]
+    },
+    "test": {
+      "tags": ["ci"]
+    }
+  }
+}
