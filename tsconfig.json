@@ -13,5 +13,5 @@
     "lib": ["ES2025", "DOM"]
   },
   "exclude": ["src/*.test.ts"],
-  "include": ["src", "api"]
+  "include": ["src"]
 }

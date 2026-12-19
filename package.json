@@ -6,13 +6,13 @@
   "license": "MIT",
   "author": "Anubhav Sigdel",
   "type": "module",
-  "engines": { "node": "26.x" },
+  "engines": {
+    "node": "26.x"
+  },
   "scripts": {
     "dev": "vite --port 5180",
-    "relay": "cd server && go run .",
-    "build": "tsc --noEmit && vite build",
-    "test:page": "node --test src/*.test.ts",
-    "test": "npm run test:page && cd server && go test -race ./..."
+    "build": "tsc --noEmit && tsc --noEmit -p api && vite build",
+    "test": "node --test src/*.test.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
@@ -20,13 +20,15 @@
     "posthog-js": "^1.467.2",
     "react": "19.3",
     "react-dom": "19.3",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }

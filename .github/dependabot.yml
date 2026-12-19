@@ -5,13 +5,6 @@ updates:
     directory: /
     schedule: { interval: monthly }
     groups: { npm: { patterns: ["*"] } }
-  - package-ecosystem: gomod
-    directory: /server
-    schedule: { interval: monthly }
-    groups: { go: { patterns: ["*"] } }
-  - package-ecosystem: docker
-    directory: /server
-    schedule: { interval: monthly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

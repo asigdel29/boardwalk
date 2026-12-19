@@ -18,14 +18,14 @@ type Guest = Stance & { id: number; speed: number; travelled: number; blow: numb
 /** Snapshot of a world: the slot of this player, the tick, and the stance of everybody by slot. */
 export type Snapshot = { self: number; tick: number; stances: Map<number, Stance> };
 
-/** Addresses of the relays with a space between them, for example one for each continent. Only a page in development looks for one on this computer. */
-const RELAYS: string[] = (import.meta.env?.VITE_RELAY ?? (import.meta.env?.DEV ? 'https://127.0.0.1:4433' : '')).split(' ').filter(Boolean);
-
-/** Bytes of one stance: sequence number or slot, x, z, y, heading, flags, nose and lean. server/world.go has the same size. */
+/** Bytes of one stance: slot, x, z, y, heading, flags, nose and lean. The relay in api/world.ts writes the slot. */
 const SIZE = 10;
 
 /** Milliseconds between two packets of this player, and between two snapshots of the relay. */
 const BEAT = 50;
+
+/** Milliseconds between two packets of a player who is alone, so that a lonely player causes almost no traffic. */
+const REST = 1000;
 
 /** The picture shows the guests this many milliseconds late, so that there is a snapshot on both sides of the moment. */
 const DELAY = 110;
@@ -42,6 +42,12 @@ const RETRY = [2000, 60000];
 /** Milliseconds without news after which the connection counts as dead. */
 const SILENCE = 5000;
 
+/** Milliseconds after which the page changes to a new connection. The host ends each connection after 300 seconds. */
+const LIFE = 280000;
+
+/** Milliseconds after which a player who does nothing leaves the world. The host counts the time of each connection, also of a quiet one. */
+const IDLE = 600000;
+
 /** Milliseconds without news after which the numbers of the packets may have gone around, so that any packet is new. */
 const FORGET = 3000;
 
@@ -54,9 +60,8 @@ const MOUNTS: (Mount | null)[] = [null, 'horse', 'bike'];
 const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, Math.round(n)));
 
 /** Writes a stance in centimetres and 256 steps of a turn. */
-export function encode(stance: Stance, sequence: number): Uint8Array<ArrayBuffer> {
+export function encode(stance: Stance): Uint8Array<ArrayBuffer> {
   const view = new DataView(new ArrayBuffer(SIZE));
-  view.setUint8(0, sequence & 255);
   view.setUint16(1, clamp((stance.x + MARGIN) * 100, 0, 65535), true);
   view.setUint16(3, clamp((stance.z + MARGIN) * 100, 0, 65535), true);
   view.setUint8(5, clamp(stance.y * 20, 0, 255));
@@ -161,84 +166,83 @@ export class Guests {
   }
 }
 
-/** Opens a connection with one relay. */
-async function open(relay: string): Promise<WebTransport> {
-  const options: WebTransportOptions = { congestionControl: 'low-latency' };
-  if (new URL(relay).hostname === '127.0.0.1') {
-    // A relay on this computer has a certificate of its own, which the browser accepts by its hash.
-    const answer = await fetch(`${relay.replace('https:', 'http:')}/hash`);
-    options.serverCertificateHashes = [{ algorithm: 'sha-256', value: await answer.arrayBuffer() }];
-  }
-  const session = new WebTransport(`${relay}/world`, options);
-  session.closed.catch(() => {});
-  // Some networks drop these packets without a word, and not every browser gives up by itself.
-  const late = setTimeout(() => session.close(), SILENCE);
-  await session.ready;
-  clearTimeout(late);
-  return session;
-}
-
-/** Calls all relays at once and keeps the first that answers: it is the nearest one that works. */
-async function nearest(): Promise<WebTransport> {
-  const calls = RELAYS.map(open);
-  const first = await Promise.any(calls);
-  for (const call of calls) call.then((session) => { if (session !== first) session.close(); }, () => {});
-  return first;
-}
-
 /** Connection with the relay, which comes back by itself after a loss. */
 export class Link {
   readonly guests = new Guests();
-  /** True while snapshots arrive. */
-  live = false;
-  private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
-  private sequence = 0;
-  private sent = 0;
+  /** Random number of this page, by which the relay knows it again on a new connection. No other guest sees it. */
+  private readonly name = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  /** The connection that gives news, and the function that ends it. */
+  private socket: WebSocket | null = null;
+  private end = (): void => {};
+  /** Time of the last packet, the packet, and the time of the last one that was different. */
+  private sent = -REST;
+  private packet = new Uint8Array(SIZE);
+  private moved = 0;
   private wait = RETRY[0];
-  /** Time for the next try to connect. */
-  private next = 'WebTransport' in globalThis && RELAYS.length ? 0 : Infinity;
+  /** Time for the next new connection. */
+  private next = 0;
+
+  /** True while snapshots arrive. */
+  get live(): boolean {
+    return this.socket !== null;
+  }
 
   /**
-   * Sends the stance of this player, if the time for the next packet has come, and connects when there is no connection.
+   * Sends the stance of this player, if the time for the next packet has come, and connects when it is time for a new connection.
+   * A player who does nothing for a long time leaves, and comes back with the next move.
    * Only a page that draws calls this. A page that is hidden or broken thus takes no place in a world.
    */
   send(stance: () => Stance): void {
     const now = performance.now();
-    if (now >= this.next) void this.connect();
-    if (!this.writer || now - this.sent < BEAT - 4) return;
+    if (now - this.sent < (this.guests.count ? BEAT : REST) - 4) return;
     this.sent = now;
-    // A datagram that does not leave now has no value later.
-    if ((this.writer.desiredSize ?? 0) > 0) this.writer.write(encode(stance(), this.sequence++)).catch(() => {});
+    const packet = encode(stance());
+    if (packet.some((byte, i) => byte !== this.packet[i])) this.moved = now;
+    this.packet = packet;
+    if (now - this.moved > IDLE) {
+      if (this.socket) this.end();
+      return;
+    }
+    if (now >= this.next) this.connect();
+    // A stance that cannot leave now has no value later.
+    if (this.socket && !this.socket.bufferedAmount) this.socket.send(packet);
   }
 
-  /** Reads snapshots from the nearest relay until the end of the connection, and then plans the next try. */
-  private async connect(): Promise<void> {
-    let quiet = 0;
+  /** Opens a new connection. It takes the place of the old one with its first snapshot, so the other players see no gap. */
+  private connect(): void {
     this.next = Infinity;
-    try {
-      const session = await nearest();
-      // Safari has only the newer name of the two.
-      const { datagrams } = session as unknown as { datagrams: { writable: WritableStream; createWritable?: () => WritableStream } };
-      this.writer = (datagrams.createWritable?.() ?? datagrams.writable).getWriter();
-      const reader = (session.datagrams.readable as ReadableStream<Uint8Array>).getReader();
-      for (;;) {
-        // A relay that stops without a word must not hold the player for ever.
-        quiet = setTimeout(() => session.close(), SILENCE);
-        const { value: packet, done } = await reader.read();
-        clearTimeout(quiet);
-        if (done) break;
-        this.live = true;
+    const socket = new WebSocket(`${location.origin.replace('http', 'ws')}/api/world?guest=${this.name}`);
+    socket.binaryType = 'arraybuffer';
+    const end = (): void => {
+      clearTimeout(quiet);
+      socket.onmessage = socket.onclose = null;
+      socket.close();
+      if (this.socket === socket) {
+        this.socket = null;
+        this.guests.clear();
         this.wait = RETRY[0];
-        this.guests.take(packet, performance.now());
+        // A new connection is opening already. If it fails, it plans the next try.
+        if (this.next === Infinity) return;
       }
-    } catch {
-      // No relay: the player is alone in the city.
-    }
-    clearTimeout(quiet);
-    this.writer = null;
-    this.live = false;
-    this.guests.clear();
-    this.next = performance.now() + this.wait;
-    this.wait = Math.min(RETRY[1], this.wait * 2);
+      this.next = performance.now() + this.wait;
+      this.wait = Math.min(RETRY[1], this.wait * 2);
+    };
+    // Some networks drop packets without a word, and a relay can stop without one. Neither must hold the player for ever.
+    let quiet = setTimeout(end, SILENCE);
+    socket.onclose = end;
+    socket.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
+      const now = performance.now();
+      clearTimeout(quiet);
+      quiet = setTimeout(end, SILENCE);
+      if (this.socket !== socket) {
+        this.socket = socket;
+        this.end();
+        this.end = end;
+        this.next = now + LIFE;
+        this.wait = RETRY[0];
+        this.sent = now - REST;
+      }
+      this.guests.take(new Uint8Array(data), now);
+    };
   }
 }

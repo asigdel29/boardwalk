@@ -1,8 +1,6 @@
 // Error log of the page: writes each report to the log of the host, and to PostHog when the project has a key.
 // A report has no data about the visitor, so it needs no consent.
 
-declare const process: { env: Record<string, string | undefined> };
-
 /** Longest text in each field of a report; the rest of a field is not kept. */
 const FIELDS = { name: 100, message: 500, stack: 4000, version: 40 };
 
