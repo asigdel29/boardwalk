@@ -19,6 +19,6 @@
 
 ## Limits
 
-- The relay has no certificate for a public address. Put a certificate in the relay before you use it on the internet.
+- The relay reads its certificate only at the start. Restart it when the certificate changes.
 - The relay does not check the positions that players send. A changed page can thus put its figure at any place on the map.
 - Other players have no names, no sound and no chat.

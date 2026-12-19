@@ -3,7 +3,7 @@ import { Group, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import type { BufferAttribute } from 'three/webgpu';
 import type { Blocker, Built } from './buildings';
 import type { Order } from './builder.worker';
-import { CHUNK, COLS, DEPTH, TILE, toTile } from './city';
+import { CHUNK, COLS, DEPTH, TILE, closeBox, toTile } from './city';
 import type { Point } from './city';
 import { LEVELS, unpack } from './kit';
 import { cityMaterial, view } from './surface';
@@ -17,8 +17,14 @@ const SLACK = 60;
 /** One chunk: its place, its meshes, and the state of its details. */
 type Tile = { x: number; y: number; middle: Point; coarse: Mesh[]; fine: Mesh[]; details: 'none' | 'ordered' | 'here' };
 
-/** Job for a worker with the function that takes the result. */
-type Job = { order: Order; take: (built: Built) => void };
+/** Job for a worker with the function that takes the result, and the number of tries that failed. */
+type Job = { order: Order; take: (built: Built) => void; failed?: number };
+
+/** Tries for one job before the city goes on without it. */
+const TRIES = 3;
+
+/** Starts a thread that builds chunks. */
+const hire = (): Worker => new Worker(new URL('./builder.worker.ts', import.meta.url), { type: 'module' });
 
 export class City {
   /** Scene node that holds every chunk. */
@@ -36,7 +42,7 @@ export class City {
   /** Orders the whole city, the chunks around the start first. */
   constructor(start: Point) {
     const count = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
-    for (let i = 0; i < count; i++) this.idle.push(new Worker(new URL('./builder.worker.ts', import.meta.url), { type: 'module' }));
+    for (let i = 0; i < count; i++) this.idle.push(hire());
     for (let y = 0; y * CHUNK < DEPTH; y++) {
       for (let x = 0; x * CHUNK < COLS; x++) {
         const middle = { x: (x + 0.5) * CHUNK * TILE, z: (y + 0.5) * CHUNK * TILE };
@@ -146,7 +152,18 @@ export class City {
         job.take(data);
         this.work();
       };
-      worker.onerror = (e) => console.error(`A city chunk failed: ${e.message}`);
+      worker.onerror = (e) => {
+        console.error(`A city chunk failed: ${e.message}`);
+        // A worker without its script never answers, so a new one takes its place after a moment.
+        worker.terminate();
+        job.failed = (job.failed ?? 0) + 1;
+        if (job.failed < TRIES) this.jobs.push(job);
+        else job.take({ pieces: [], blockers: [], chimneys: [] });
+        setTimeout(() => {
+          this.idle.push(hire());
+          this.work();
+        }, 1000);
+      };
       worker.postMessage(job.order);
     }
   }
@@ -178,6 +195,8 @@ export class City {
 
   /** Files a box under every tile that it touches. */
   private addBlocker(blocker: Blocker): void {
+    // Water is closed on the map already.
+    if (blocker.height > 0) closeBox(blocker);
     for (let y = toTile(blocker.z0); y <= toTile(blocker.z1 - 0.001); y++) {
       for (let x = toTile(blocker.x0); x <= toTile(blocker.x1 - 0.001); x++) {
         const key = y * COLS + x;

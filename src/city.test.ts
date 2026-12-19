@@ -1,7 +1,7 @@
 // Checks the city plan: map shape, street connectivity and path rules. Run with "npm test".
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COLS, DEPTH, LOTS, RAMPS, STATIONS, centre, codeAt, findPath, groundHeight, isOpen, isStreet, nearestOpen, toTile, trackHeight } from './city.ts';
+import { COLS, DEPTH, LOTS, RAMPS, STATIONS, centre, closeBox, codeAt, findPath, groundHeight, isFree, isOpen, isStreet, nearestFree, rampEnd, toTile, trackHeight } from './city.ts';
 
 test('lots cover each tile one time', () => {
   assert.equal(LOTS.reduce((sum, lot) => sum + lot.size ** 2, 0), COLS * DEPTH);
@@ -31,9 +31,26 @@ test('paths never cross a closed tile', () => {
 
 test('water is closed and a tap on it goes to the nearest open tile', () => {
   const lake = centre(36, 33);
-  assert.equal(findPath(centre(34, 31), lake), null);
-  const shore = nearestOpen(lake);
-  assert.ok(isOpen(toTile(shore.x), toTile(shore.z)));
+  assert.ok(!isFree(lake));
+  const shore = nearestFree(lake);
+  assert.ok(isOpen(toTile(shore.x), toTile(shore.z)) && findPath(centre(34, 31), shore));
+});
+
+test('a walk along a street goes around the ramps', () => {
+  for (const ramp of RAMPS) closeBox(rampEnd(ramp));
+  for (const ramp of RAMPS) {
+    const at = (along: number): { x: number; z: number } => ({ x: ramp.x + Math.sin((ramp.turns * Math.PI) / 2) * along, z: ramp.z + Math.cos((ramp.turns * Math.PI) / 2) * along });
+    const { x0, x1, z0, z1 } = rampEnd(ramp);
+    const path = findPath(at(11), at(-6))!;
+    let from = at(11);
+    for (const p of path) {
+      for (let t = 0; t <= 1; t += 0.01) {
+        const [x, z] = [from.x + (p.x - from.x) * t, from.z + (p.z - from.z) * t];
+        assert.ok(Math.hypot(x - Math.max(x0, Math.min(x1, x)), z - Math.max(z0, Math.min(z1, z))) > 0.55, `ramp at ${ramp.x},${ramp.z} stops the walk at ${x},${z}`);
+      }
+      from = p;
+    }
+  }
 });
 
 test('every ride waits on an open tile that the player can reach', () => {

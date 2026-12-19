@@ -35,6 +35,11 @@ func TestStore(t *testing.T) {
 	if g.state[0] != 3 {
 		t.Fatal("a sequence number after the wrap was refused")
 	}
+	g.heard = time.Now().Add(-forget)
+	send(2, 3)
+	if g.seq != 2 {
+		t.Fatal("a state after a long silence was refused")
+	}
 	w.broadcast(7)
 	got := (<-g.news).packet(slot)
 	want := append([]byte{byte(slot), 7, byte(slot)}, bytes.Repeat([]byte{3}, stateSize-1)...)

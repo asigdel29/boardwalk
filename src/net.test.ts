@@ -50,4 +50,7 @@ test('a guest that leaves is gone, and silence stops the movement', () => {
   assert.ok(guests.at(5000, 0.016)[0].x <= 100 + 1 + 5.1);
   guests.take(snapshot(0, 3, {}), 5050);
   assert.equal(guests.at(5200, 0.016).length, 0);
+  // After seven silent seconds the tick has gone around past the half, and looks older than the last one.
+  guests.take(snapshot(0, 143, { 3: still }), 12050);
+  assert.equal(guests.at(12200, 0.016).length, 1);
 });

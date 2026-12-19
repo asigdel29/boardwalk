@@ -38,9 +38,14 @@ const (
 func main() {
 	address := flag.String("addr", "127.0.0.1:4433", "address for WebTransport (UDP) and for the certificate hash (TCP)")
 	origin := flag.String("origin", "", "web origin that may connect, in addition to localhost")
+	certFile := flag.String("cert", "", "certificate file for a public address; without it, the relay makes one for this computer")
+	keyFile := flag.String("key", "", "key file of the certificate")
 	flag.Parse()
 
 	certificate, err := newCertificate()
+	if *certFile != "" {
+		certificate, err = tls.LoadX509KeyPair(*certFile, *keyFile)
+	}
 	if err != nil {
 		log.Fatalf("certificate: %v", err)
 	}
@@ -50,7 +55,9 @@ func main() {
 
 	server := newServer(rooms, certificate, trusted)
 	server.H3.Addr = *address
-	go func() { log.Fatalf("hash: %v", serveHash(*address, certificate, trusted)) }()
+	if *certFile == "" {
+		go func() { log.Fatalf("hash: %v", serveHash(*address, certificate, trusted)) }()
+	}
 	log.Printf("relay on %s", *address)
 	log.Fatalf("relay: %v", server.ListenAndServe())
 }

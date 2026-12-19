@@ -61,9 +61,13 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 
 The relay uses WebTransport datagrams. Each player sends 10 bytes, 20 times a second. The relay sends one picture of the world back to each player at the same rate.
 
-The relay makes a certificate for this computer when it starts. The certificate is good for 14 days, so restart the relay before that time.
+The relay makes a certificate for this computer when it starts. This certificate is good for 14 days, so restart the relay before that time.
 
-To use a relay at a different address, set `VITE_RELAY` before you start or build the page. Start the relay with `-addr` for its address and `-origin` for the address of the page.
+To use a relay on a public server:
+
+1. Get a certificate for the name of the server.
+2. Start the relay with `-addr :4433`, `-cert` and `-key` for the certificate files, and `-origin` for the address of the page.
+3. Set `VITE_RELAY` to the address of the relay, for example `https://relay.example:4433`, and build the page.
 
 ## Credits
 

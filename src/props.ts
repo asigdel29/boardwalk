@@ -6,11 +6,11 @@ import type { Lot } from './city';
 /** Repeatable random source in [0, 1) for one lot. */
 export type Random = (salt: number) => number;
 
-/** Draws one lot around its centre with the front to +z. */
-export type Builder = (k: Kit, r: Random, lot: Lot) => Footprint | void;
+/** Draws one lot around its centre with the front to +z, and gives its solid parts. */
+export type Builder = (k: Kit, r: Random, lot: Lot) => Footprint[] | void;
 
-/** Solid part of a lot: width, depth and height in metres, centred on the lot. */
-export type Footprint = [number, number, number];
+/** Solid part of a lot: width, depth and height in metres, then its distance from the middle of the lot to the right and to the front. */
+export type Footprint = [number, number, number, number?, number?];
 
 /** Chess pieces that can stand as statues. */
 type PieceKind = 'pawn' | 'rook' | 'knight' | 'bishop' | 'queen' | 'king';

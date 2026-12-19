@@ -40,6 +40,8 @@ function Stick() {
     Object.assign(game.stick, { x, y: -y });
     setKnob({ x, y });
   };
+  // The stick goes away when a game of chess starts, also under a thumb.
+  useEffect(() => () => { Object.assign(game.stick, { x: 0, y: 0 }); }, []);
   const move = (e: PointerEvent<HTMLDivElement>): void => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const box = e.currentTarget.getBoundingClientRect();

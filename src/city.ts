@@ -85,6 +85,9 @@ export type Lot = { code: string; x: number; y: number; size: number };
 /** A point on the ground in metres. */
 export type Point = { x: number; z: number };
 
+/** Edges of a box on the ground in metres. */
+export type Box = { x0: number; x1: number; z0: number; z1: number };
+
 /** Every lot on the map; bare plots have the code '.'. */
 export const LOTS: Lot[] = [];
 
@@ -168,8 +171,17 @@ export const RAMP = { length: 4.4, width: 1.8, height: 1.3 };
 export const RAMPS: Ramp[] = [
   { x: 116, z: 204, turns: 1 }, { x: 316, z: 204, turns: 3 }, { x: 108, z: 140, turns: 3 }, { x: 300, z: 140, turns: 1 },
   { x: 156, z: 176, turns: 0 }, { x: 52, z: 164, turns: 2 }, { x: 52, z: 252, turns: 0 }, { x: 148, z: 348, turns: 1 },
-  { x: 236, z: 348, turns: 3 }, { x: 356, z: 172, turns: 0 }, { x: 228, z: 68, turns: 2 }, { x: 244, z: 300, turns: 2 },
+  { x: 236, z: 348, turns: 3 }, { x: 356, z: 172, turns: 0 }, { x: 228, z: 68, turns: 2 }, { x: 244, z: 306, turns: 2 },
 ];
+
+/** Thin wall at the high end of a ramp; it stops those who come from the wrong side. */
+export function rampEnd({ x, z, turns }: Ramp): Box {
+  const sin = Math.round(Math.sin((turns * Math.PI) / 2));
+  const cos = Math.round(Math.cos((turns * Math.PI) / 2));
+  const [endX, endZ] = [x + sin * (RAMP.length + 0.1), z + cos * (RAMP.length + 0.1)];
+  const [wide, deep] = [cos ? RAMP.width / 2 : 0.08, cos ? 0.08 : RAMP.width / 2];
+  return { x0: endX - wide, x1: endX + wide, z0: endZ - deep, z1: endZ + deep };
+}
 
 /** Surface height of a wooden ramp at a fraction of its length. */
 export function rampHeight(t: number): number {
@@ -234,7 +246,41 @@ export const BOARD = { x: 32.5 * TILE, z: 22.5 * TILE, square: 2.3, floor: KERB 
 /** Fun fair: the middle of its lot in metres, its quarter turns, and the hub of its big wheel inside the lot. */
 export const FAIR = { x: 46 * TILE, z: 45 * TILE, turns: 1, hub: [-8, 9.4, -8] };
 
-/** True if a straight walk between two points stays on open tiles. */
+/** Side of a cell of the path finder in metres. */
+const CELL = 2;
+
+/** Size of the map in cells. */
+const [WIDE, DEEP] = [(COLS * TILE) / CELL, (DEPTH * TILE) / CELL];
+
+/** Room in metres that a walker needs beside a solid thing. */
+const ROOM = 0.6;
+
+/** 1 for every cell that a walker can cross, by row. */
+const free = Uint8Array.from({ length: WIDE * DEEP }, (_, i) => Number(isOpen(toTile((i % WIDE) * CELL), toTile(Math.floor(i / WIDE) * CELL))));
+
+/** Number of the cell under a point, or -1 outside the map. */
+function cellAt({ x, z }: Point): number {
+  return x < 0 || z < 0 || x >= COLS * TILE || z >= DEPTH * TILE ? -1 : Math.floor(z / CELL) * WIDE + Math.floor(x / CELL);
+}
+
+/** Centre of a cell in metres. */
+function cellCentre(cell: number): Point {
+  return { x: ((cell % WIDE) + 0.5) * CELL, z: (Math.floor(cell / WIDE) + 0.5) * CELL };
+}
+
+/** Closes the cells around a solid box, so that paths go around it. */
+export function closeBox({ x0, x1, z0, z1 }: Box): void {
+  for (let y = Math.max(0, Math.floor((z0 - ROOM) / CELL)); y < Math.min(DEEP, (z1 + ROOM) / CELL); y++) {
+    for (let x = Math.max(0, Math.floor((x0 - ROOM) / CELL)); x < Math.min(WIDE, (x1 + ROOM) / CELL); x++) free[y * WIDE + x] = 0;
+  }
+}
+
+/** True if a walker can stand at a point and has room there. */
+export function isFree(p: Point): boolean {
+  return free[cellAt(p)] === 1;
+}
+
+/** True if a straight walk between two points stays on free cells. */
 function isClear(a: Point, b: Point): boolean {
   const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z));
   const length = steps || 1;
@@ -244,58 +290,56 @@ function isClear(a: Point, b: Point): boolean {
   for (let i = 0; i <= steps; i++) {
     const x = a.x + ((b.x - a.x) * i) / length;
     const z = a.z + ((b.z - a.z) * i) / length;
-    if (!isOpen(toTile(x + nx), toTile(z + nz))) return false;
-    if (!isOpen(toTile(x - nx), toTile(z - nz))) return false;
+    if (!isFree({ x: x + nx, z: z + nz }) || !isFree({ x: x - nx, z: z - nz })) return false;
   }
   return true;
 }
 
-/** Way points from one point to another over open tiles, or null if there is no way. */
+/** Way points from one point to another, or null if there is no way. An end without room gets a straight step to or from the nearest free cell. */
 export function findPath(from: Point, to: Point): Point[] | null {
-  const start = toTile(from.z) * COLS + toTile(from.x);
-  const goal = toTile(to.z) * COLS + toTile(to.x);
-  if (!isOpen(toTile(to.x), toTile(to.z))) return null;
-  const previous = new Map<number, number>([[start, start]]);
+  const first = isFree(from) ? from : nearestFree(from);
+  const last = isFree(to) ? to : nearestFree(to);
+  const start = cellAt(first);
+  const goal = cellAt(last);
+  const previous = new Int32Array(WIDE * DEEP).fill(-1);
+  previous[start] = start;
   const queue = [start];
-  for (let head = 0; head < queue.length && !previous.has(goal); head++) {
-    const x = queue[head] % COLS;
-    const y = Math.floor(queue[head] / COLS);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const next = (y + dy) * COLS + x + dx;
-      if (!isOpen(x + dx, y + dy) || previous.has(next)) continue;
-      previous.set(next, queue[head]);
+  for (let head = 0; head < queue.length && previous[goal] < 0; head++) {
+    const x = queue[head] % WIDE;
+    const y = Math.floor(queue[head] / WIDE);
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      const next = ny * WIDE + nx;
+      if (nx < 0 || nx >= WIDE || !free[next] || previous[next] >= 0) continue;
+      previous[next] = queue[head];
       queue.push(next);
     }
   }
-  if (!previous.has(goal)) return null;
-  const path: Point[] = [to];
-  for (let t = previous.get(goal)!; t !== start && goal !== start; t = previous.get(t)!) {
-    path.unshift(centre(t % COLS, Math.floor(t / COLS)));
-  }
+  if (previous[goal] < 0) return null;
+  const path: Point[] = [last];
+  if (goal !== start) for (let cell = previous[goal]; cell !== start; cell = previous[cell]) path.push(cellCentre(cell));
+  path.reverse();
   // Drop way points that a straight walk can skip.
-  const out: Point[] = [];
-  let at = from;
+  const out: Point[] = first === from ? [] : [first];
+  let at = first;
   for (let i = 0; i < path.length; i++) {
     while (i + 1 < path.length && isClear(at, path[i + 1])) i++;
     out.push(path[i]);
     at = path[i];
   }
-  return out;
+  return last === to ? out : [...out, to];
 }
 
-/** The open tile centre nearest to a point, for taps that land on a building or on water. */
-export function nearestOpen(p: Point): Point {
+/** Centre of the free cell nearest to a point, for taps that land on a building or on water. */
+export function nearestFree(p: Point): Point {
   let best = p;
   let bestDistance = Infinity;
-  for (let y = 0; y < DEPTH; y++) {
-    for (let x = 0; x < COLS; x++) {
-      if (!isOpen(x, y)) continue;
-      const c = centre(x, y);
-      const distance = Math.hypot(c.x - p.x, c.z - p.z);
-      if (distance < bestDistance) {
-        best = c;
-        bestDistance = distance;
-      }
+  for (let cell = 0; cell < free.length; cell++) {
+    if (!free[cell]) continue;
+    const c = cellCentre(cell);
+    const distance = Math.hypot(c.x - p.x, c.z - p.z);
+    if (distance < bestDistance) {
+      best = c;
+      bestDistance = distance;
     }
   }
   return best;

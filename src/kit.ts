@@ -314,13 +314,16 @@ function measure(geometry: BufferGeometry): number {
   return limit;
 }
 
+/** Half floats, or whole ones in browsers from before 2025. */
+const Half = globalThis.Float16Array ?? (Float32Array as unknown as typeof Float16Array);
+
 /** Writes measured solids into one set of arrays, without the triangles that lie inside one of the walls. */
 function pack(parts: BufferGeometry[], walls: Box3[]): Packed {
   const room = parts.reduce((sum, part) => sum + part.attributes.position.count, 0);
   const corners = parts.reduce((sum, part) => sum + part.index!.count, 0);
   const out = {
-    position: new Float32Array(room * 3), normal: new Int8Array(room * 4), uv: new Float16Array(room * 2),
-    ink: new Int16Array(room * 4), part: new Float16Array(room * 4), index: new Uint32Array(corners),
+    position: new Float32Array(room * 3), normal: new Int8Array(room * 4), uv: new Half(room * 2),
+    ink: new Int16Array(room * 4), part: new Half(room * 4), index: new Uint32Array(corners),
   };
   const slack = 0.003;
   let vertices = 0;

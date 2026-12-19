@@ -100,7 +100,7 @@ const steelworks: Builder = (k, r) => {
   for (const t of [0.3, 0.65]) k.box([-9 + t * 3, 0, 9 - t * 5.8], [0.2, 0.8 + t * 5.4, 0.2], P.plain, 0.02);
   k.turned([-9.4, 0, 9.6], [[1.9, 0], [1.2, 0.9], [0, 1.7]], P.rock, 0.8, 10);
   for (let i = 0; i < 5; i++) barrel(k, -4.6 + (i % 3) * 0.9, 9.4 + Math.floor(i / 3) * 0.9, 1);
-  return [22, 20, 8];
+  return [[22, 20, 8]];
 };
 
 /** Parked biplane with its nose to +z. */
@@ -171,7 +171,7 @@ const airport: Builder = (k) => {
     k.reshape((c) => c.tube([0, 0, 0], 0.18, 0.4, 2, P.stripes, 1, 12), (g) => g.rotateZ(Math.PI / 2 - 0.2).translate(14.2, 4.7, 14.6));
   });
   for (let i = 0; i < 4; i++) crate(k, 1.6 + i * 1.1, 0, -5.4, 0.8, true);
-  return [0.1, 0.1, 0.1];
+  return [[17, 10, 9, -6, -8], [6, 6, 20, 8, -8], [5.2, 7.4, 4, 13, 0]];
 };
 
 /** Striped tent with a scalloped rim, a ball on top and a counter. */
@@ -250,7 +250,7 @@ const funFair: Builder = (k) => {
       k.box([x, 0, 11], [0.8, 0.8, 0.6], P.stripes, 1);
     });
   }
-  return [0.1, 0.1, 0.1];
+  return [[9.4, 3.6, 6, -8, -8], [9.4, 9.4, 7, 8.5, -7], [5, 5, 13, 9.5, 6], [3.4, 3.4, 4, -4, 8], [2.6, 2.6, 4, 2.6, 7.4], [4, 4, 4, 1, -11]];
 };
 
 const baseball: Builder = (k) => {
@@ -316,7 +316,7 @@ const cabin: Builder = (k, r) => {
   k.beam([-2.6, 0.5, 2], [-2.2, 1.2, 2.2], 0.03, P.plain, 0.02, 4);
   k.box([-2.64, 0.46, 2], [0.3, 0.2, 0.05], P.steel, 1);
   tree(k, 3, 2.8, 0.9 + r(1) * 0.3);
-  return [5.6, 5, 5];
+  return [[5.6, 5, 5]];
 };
 
 const lodge: Builder = (k) => {
@@ -352,7 +352,7 @@ const lodge: Builder = (k) => {
     k.place(s * 3.6, 0, 5.6, 0, () => bench(k, 0, 0));
   }
   for (let i = 0; i < 4; i++) k.box([0, 0, 3.4 + i * 0.4], [3.4, 0.5 - i * 0.12, 0.4]);
-  return [12.6, 9, 9];
+  return [[12.6, 8.6, 9, 0, -2]];
 };
 
 const mountain: Builder = (k) => {
@@ -381,7 +381,7 @@ const mountain: Builder = (k) => {
   for (const s of [-1, 1]) k.box([s * 2.2, 0, 10.9], [0.2, 2.8, 0.2], P.planks, 1);
   k.sign([0, 1.9, 10.9], 'MOUNT CAISSA', 4.4, 0.8);
   k.gable([7.6, 0, 8.6], [2.6, 1.7, 2], P.stripes, 1, P.plain, 0.02);
-  return [17, 17, 12];
+  return [[17, 17, 12]];
 };
 
 const football: Builder = (k) => {
@@ -430,7 +430,7 @@ const stadium: Builder = (k) => {
     chessPiece(k, s < 0 ? 'queen' : 'king', [s * 4.4, 0.1, 11], 0.6, s > 0);
     for (const z of [-10.8, 10.8]) floodlight(k, s * 10.8, z, 13);
   }
-  return [22, 19, 9];
+  return [[22, 19, 9]];
 };
 
 const office: Builder = (k, r) => {
@@ -448,7 +448,7 @@ const office: Builder = (k, r) => {
     k.sign([0, 2.75, 2.95], 'PAWN & PARTNERS', 4.8, 0.42);
   });
   for (const s of [-1, 1]) topiary(k, s * 2.4, 3.2, 1);
-  return [6.4, 6.2, 11];
+  return [[6.4, 6.2, 11]];
 };
 
 const skyscraper: Builder = (k, r) => {
@@ -479,7 +479,7 @@ const skyscraper: Builder = (k, r) => {
     lamp(k, s * 6.8, 6.8, true);
     topiary(k, s * 5, 7.1, 1.1);
   }
-  return [12.8, 12.8, 36];
+  return [[12.8, 12.8, 36]];
 };
 
 /** Frame with two swings. */
@@ -586,7 +586,7 @@ const garage: Builder = (k) => {
   barrel(k, 2.2, 1.6, 0.9);
   barrel(k, 1.4, 1.5, 0.9);
   hydrant(k, -3.4, 3.5);
-  return [7.4, 4.8, 5];
+  return [[7.4, 4.8, 5]];
 };
 
 const track: Builder = (k, r, lot) => {

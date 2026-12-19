@@ -1,6 +1,6 @@
 // The city in 3D: turns the lots of the city plan into solids and gives the boxes that block movement.
-import { CHUNK, COLS, DEPTH, KERB, LOTS, RAMP, RAMPS, TILE, centre, codeAt, isStatue, isStreet, rampHeight, tileRandom, toTile } from './city';
-import type { Lot } from './city';
+import { CHUNK, COLS, DEPTH, KERB, LOTS, RAMP, RAMPS, TILE, centre, codeAt, isStatue, isStreet, rampEnd, rampHeight, tileRandom, toTile } from './city';
+import type { Box, Lot } from './city';
 import { Kit, P } from './kit';
 import type { Corner, Piece, Triple } from './kit';
 import { PLACES, billboard } from './places';
@@ -12,7 +12,7 @@ import {
 import type { Builder, Random } from './props';
 
 /** Axis-aligned box that stops the walker and the camera. */
-export type Blocker = { x0: number; x1: number; z0: number; z1: number; height: number };
+export type Blocker = Box & { height: number };
 
 /** Dark beams of a half-timbered wall that faces +z. */
 function timber(k: Kit, span: number, base: number, height: number, z: number): void {
@@ -115,7 +115,7 @@ const house: Builder = (k, r, lot) => {
   flowers(k, w * 0.33, 2.9, 1.3, 0.4);
   if (r(5) < 0.5) tree(k, 3.1, -3, 0.75 + r(6) * 0.25);
   if (r(7) < 0.6) gardenThing(k, r(9), -2.8, 2.9);
-  return [w + 0.8, d + 0.9, h + 2.2];
+  return [[w + 0.8, d + 0.9, h + 2.2]];
 };
 
 const tower: Builder = (k, r, lot) => {
@@ -184,7 +184,7 @@ const tower: Builder = (k, r, lot) => {
   } else {
     chessPiece(k, (['king', 'queen', 'knight'] as const)[lot.x % 3], [0, top + 2, 0], 1.35, !black);
   }
-  return [11.2, 11.2, top + 4];
+  return [[11.2, 11.2, top + 4]];
 };
 
 const flats: Builder = (k, r) => {
@@ -232,7 +232,7 @@ const flats: Builder = (k, r) => {
     bush(k, s * 3.2, 4.4, 1);
     k.place(s * 3.9, 0.1, 5.9, 0, () => bench(k, 0, 0));
   }
-  return [12.2, 9, h];
+  return [[12.2, 9, h]];
 };
 
 /** Lawn with its middle away from the lot centre. */
@@ -297,7 +297,7 @@ const shop: Builder = (k, r, lot) => {
       cafeTable(k, s * 2.5, 3.1);
     }
   }
-  return [6.5, 5.6, h + 0.6];
+  return [[6.5, 5.6, h + 0.6]];
 };
 
 const factory: Builder = (k, r) => {
@@ -334,7 +334,7 @@ const factory: Builder = (k, r) => {
   crate(k, 2, 0, 3.7, 0.65);
   crate(k, 2.6, 0.64, 3.55, 0.6);
   barrel(k, 0.7, 3.7, 0.9);
-  return [7.6, 6.6, 5.2];
+  return [[7.6, 6.6, 5.2]];
 };
 
 const fireStation: Builder = (k) => {
@@ -370,7 +370,7 @@ const fireStation: Builder = (k) => {
   });
   hydrant(k, 3.3, 3.4);
   for (let i = 0; i < 3; i++) k.ring([3.2, 0.5 + i * 0.1, 2.7], 0.28, 0.05, 'y', P.plain, 1, 12);
-  return [7, 5.6, 9];
+  return [[7, 5.6, 9]];
 };
 
 const police: Builder = (k) => {
@@ -397,7 +397,7 @@ const police: Builder = (k) => {
   door(k, 0, 0.32, 1.82, 1.3, 2.1, false);
   for (const x of [-2.9, 2.9]) lamp(k, x, 3.4);
   flag(k, 0, 5.7, -0.6, 4);
-  return [6.8, 5.6, 5.4];
+  return [[6.8, 5.6, 5.4]];
 };
 
 const school: Builder = (k) => {
@@ -444,7 +444,7 @@ const school: Builder = (k) => {
   tree(k, -6, 5.8, 1);
   tree(k, -4.2, 4.6, 0.82);
   bench(k, -5, 6.9);
-  return [13.8, 9, 10];
+  return [[13.8, 9, 10]];
 };
 
 const hospital: Builder = (k, r) => {
@@ -493,7 +493,7 @@ const hospital: Builder = (k, r) => {
       for (const z of [-1, 1.1]) k.round([s * 0.8, 0.36, z], 0.36, 0.24, 'x', P.plain, 0.02, 12);
     }
   });
-  return [14.2, 12, 15];
+  return [[14.2, 12, 15]];
 };
 
 const university: Builder = (k) => {
@@ -557,7 +557,7 @@ const university: Builder = (k) => {
     topiary(k, s * 4.6, 1.5, 1.1);
     lamp(k, s * 4.4, 4.2);
   }
-  return [20.6, 15, 9];
+  return [[20.6, 7.6, 10, 0, -6], [6, 8.6, 9, -7.5, 1.6], [6, 8.6, 9, 7.5, 1.6], [9, 3.6, 7, 0, -0.9], [3, 3, 2, 0, 7]];
 };
 
 /** Ribbed dome with a lantern on top. */
@@ -631,7 +631,7 @@ const powerPlant: Builder = (k) => {
     k.beam([-2, y, -6.6], [2, y, -6.6], 0.06, P.plain, 0.02, 4);
     for (const s of [-1.8, 1.8]) k.tube([s, y - 0.5, -6.6], 0.1, 0.1, 0.5, P.stripes, 1, 6);
   }
-  return [13.5, 13, 10];
+  return [[13.5, 13, 10]];
 };
 
 const mall: Builder = (k, r) => {
@@ -683,7 +683,7 @@ const mall: Builder = (k, r) => {
     topiary(k, s * 10.6, 8.2, 1.3);
   }
   chessPiece(k, 'queen', [0, 8, -3], 1.2, false);
-  return [21.2, 20, 8];
+  return [[21.2, 20, 8]];
 };
 
 const cityHall: Builder = (k) => {
@@ -728,7 +728,7 @@ const cityHall: Builder = (k) => {
     lamp(k, s * 3.4, 7.7, true);
     k.place(s * 5, 8.5, -4.2, 0, () => flag(k, 0, 0, 0, 3.4));
   }
-  return [13.6, 13.4, 12];
+  return [[13.6, 13.4, 12]];
 };
 
 const museum: Builder = (k) => {
@@ -754,7 +754,7 @@ const museum: Builder = (k) => {
     banner(k, s * 2.6, 7.4, 4.8, 1.5, 4.4, s > 0);
     topiary(k, s * 5.2, 9.4, 1.4);
   }
-  return [17.6, 17.6, 9];
+  return [[17.6, 17.6, 9]];
 };
 
 const amphitheatre: Builder = (k) => {
@@ -782,7 +782,7 @@ const amphitheatre: Builder = (k) => {
   k.box([0, 5.5, 5], [10.8, 0.6, 4], P.frieze, 1);
   k.sign([0, 5.55, 3], 'ENDGAME THEATRE', 5, 0.5);
   k.gable([0, 6.1, 5], [11, 1.4, 4.4], P.shingle, 0.45, P.plain, 1);
-  return [15, 14, 2.6];
+  return [[15, 14, 2.6]];
 };
 
 const park: Builder = (k, r) => {
@@ -817,7 +817,7 @@ const largePark: Builder = (k, r) => {
     bench(k, s * 10.4, z * 2);
     bush(k, s * 11, z * 6, 1.3);
   }
-  return [8.8, 8.8, 5];
+  return [[8.8, 8.8, 5]];
 };
 
 const tennis: Builder = (k) => {
@@ -836,7 +836,7 @@ const tennis: Builder = (k) => {
   // Umpire chair.
   for (const a of [-0.25, 0.25]) for (const b of [-0.25, 0.25]) k.beam([3.15 + a * 1.4, 0, b * 1.4], [3.15 + a, 1.5, b], 0.04, P.plain, 0.02, 4);
   k.box([3.15, 1.5, 0], [0.6, 0.08, 0.6]);
-  return [5.8, 0.3, 1];
+  return [[5.8, 0.3, 1]];
 };
 
 const pitch: Builder = (k) => {
@@ -883,7 +883,7 @@ const waterTower: Builder = (k) => {
   k.tube([0, 10.5, 0], 0.2, 2.75, 1.7, P.shingle, 0.45, 22);
   k.ball([0, 12.4, 0], 0.34, P.plain, 1, 1, undefined, 10);
   for (const s of [-0.2, 0.2]) k.beam([1.9 + s, 0, 2], [1.4 + s, 7.6, 2.4], 0.03, P.plain, 0.02, 4);
-  return [3.6, 3.6, 10];
+  return [[3.6, 3.6, 10]];
 };
 
 const hallSmall: Builder = (k) => {
@@ -902,7 +902,7 @@ const hallSmall: Builder = (k) => {
   });
   flag(k, 2.9, 0, 3.2, 5.5);
   chessTable(k, -2.4, 3.2);
-  return [7, 6.2, 6];
+  return [[7, 6.2, 6]];
 };
 
 /** Stone table with a chessboard and a few pieces on it, and two stools. */
@@ -926,7 +926,7 @@ const pool: Builder = (k) => {
   // Diving board.
   k.box([0, 0.3, -3.3], [0.6, 1.1, 0.6], P.ashlar, 1);
   k.box([0, 1.4, -2.7], [0.5, 0.08, 1.9]);
-  return [6, 5.4, 0.5];
+  return [[6, 5.4, 0.5]];
 };
 
 const pond: Builder = (k) => {
@@ -946,7 +946,7 @@ const pond: Builder = (k) => {
   tree(k, -3, -3, 0.9);
   tree(k, 2.9, 3, 0.75);
   bench(k, 2.6, -3);
-  return [5.2, 5.2, 0.5];
+  return [[5.2, 5.2, 0.5]];
 };
 
 const grove: Builder = (k, r) => {
@@ -1178,7 +1178,7 @@ const barePlot: Builder = (k, r, lot) => {
         }
       }
     }
-    return [5, 5, 7];
+    return [[5, 5, 7]];
   }
   // Open squares keep their middle free; things stand in the corners.
   const pick = r(11);
@@ -1348,10 +1348,11 @@ export function buildChunk(cx: number, cy: number): Built {
     }
     const turns = '#=+xX'.includes(code) ? 0 : facing(lot);
     k.place(mid.x, paved ? 0 : KERB, mid.z, turns, () => {
-      const solid = BUILDERS[code](k, (salt) => tileRandom(x, y, salt), lot);
-      if (!solid) return;
-      const [w, d] = turns % 2 ? [solid[1], solid[0]] : solid;
-      blockers.push({ x0: mid.x - w / 2, x1: mid.x + w / 2, z0: mid.z - d / 2, z1: mid.z + d / 2, height: solid[2] });
+      for (const [width, depth, height, right = 0, front = 0] of BUILDERS[code](k, (salt) => tileRandom(x, y, salt), lot) ?? []) {
+        const [w, d] = turns % 2 ? [depth, width] : [width, depth];
+        const [px, pz] = [[right, front], [front, -right], [-right, -front], [-front, right]][turns];
+        blockers.push({ x0: mid.x + px - w / 2, x1: mid.x + px + w / 2, z0: mid.z + pz - d / 2, z1: mid.z + pz + d / 2, height });
+      }
     });
   }
   // Posters stand beside the railway and face the street next to it.
@@ -1362,15 +1363,10 @@ export function buildChunk(cx: number, cy: number): Built {
     if (y % 4 === 1 && isStreet(x + 1, y)) k.place(c.x + 3, KERB, c.z, 1, () => billboard(k, text, y % 8 === 1));
     if (x % 3 === 1 && isStreet(x, y - 1)) k.place(c.x, KERB, c.z - 3, 2, () => billboard(k, text, x % 2 === 0));
   }
-  for (const { x, z, turns } of RAMPS) {
-    if (!mine(toTile(x), toTile(z))) continue;
-    k.place(x, 0, z, turns, () => ramp(k));
-    // The high end stops those who come from the wrong side.
-    const sin = Math.round(Math.sin((turns * Math.PI) / 2));
-    const cos = Math.round(Math.cos((turns * Math.PI) / 2));
-    const [endX, endZ] = [x + sin * (RAMP.length + 0.1), z + cos * (RAMP.length + 0.1)];
-    const [wide, deep] = [cos ? RAMP.width / 2 : 0.08, cos ? 0.08 : RAMP.width / 2];
-    blockers.push({ x0: endX - wide, x1: endX + wide, z0: endZ - deep, z1: endZ + deep, height: RAMP.height - 0.25 });
+  for (const at of RAMPS) {
+    if (!mine(toTile(at.x), toTile(at.z))) continue;
+    k.place(at.x, 0, at.z, at.turns, () => ramp(k));
+    blockers.push({ ...rampEnd(at), height: RAMP.height - 0.25 });
   }
   coast(k, cx * CHUNK, cy * CHUNK);
   return { pieces: k.pieces(), blockers, chimneys: k.marks.map((m) => [m.x, m.y, m.z]) };

@@ -38,6 +38,9 @@ const JUMP = 15;
 /** Milliseconds before the next try to reach the relay: the first wait, and the longest. */
 const RETRY = [2000, 60000];
 
+/** Milliseconds without news after which the numbers of the packets may have gone around, so that any packet is new. */
+const FORGET = 3000;
+
 /** The map starts here, so that places a little outside of it are not negative. */
 const MARGIN = 20;
 
@@ -110,7 +113,7 @@ export class Guests {
   take(packet: Uint8Array, time: number): void {
     const snapshot = decode(packet);
     const last = this.news.at(-1);
-    if (!snapshot || (last && ((snapshot.tick - last.snapshot.tick) & 255) - 1 > 127)) return;
+    if (!snapshot || (last && time - last.time < FORGET && ((snapshot.tick - last.snapshot.tick) & 255) - 1 > 127)) return;
     this.news.push({ time, snapshot });
     if (this.news.length > 12) this.news.shift();
   }
@@ -171,10 +174,13 @@ export class Link {
   /** Opens a session, reads snapshots until its end, and then plans the next try. */
   private async connect(): Promise<void> {
     try {
-      // A relay on this computer has a certificate of its own, which the browser accepts by its hash.
-      const answer = await fetch(`${RELAY.replace('https:', 'http:')}/hash`);
-      const value = await answer.arrayBuffer();
-      const session = new WebTransport(`${RELAY}/world`, { serverCertificateHashes: [{ algorithm: 'sha-256', value }], congestionControl: 'low-latency' });
+      const options: WebTransportOptions = { congestionControl: 'low-latency' };
+      if (['localhost', '127.0.0.1'].includes(new URL(RELAY).hostname)) {
+        // A relay on this computer has a certificate of its own, which the browser accepts by its hash.
+        const answer = await fetch(`${RELAY.replace('https:', 'http:')}/hash`);
+        options.serverCertificateHashes = [{ algorithm: 'sha-256', value: await answer.arrayBuffer() }];
+      }
+      const session = new WebTransport(`${RELAY}/world`, options);
       session.closed.catch(() => {});
       await session.ready;
       // Safari has only the newer name of the two.

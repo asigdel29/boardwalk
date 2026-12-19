@@ -1,7 +1,10 @@
 // Worlds of the relay: the guests in each of them, their last states, and the snapshots that they get.
 package main
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 const (
 	// maxGuests is the number of guests in one world; the slot of a guest fits in one byte.
@@ -16,6 +19,9 @@ const (
 
 	// headerSize is the length of the start of a snapshot: the slot of the receiver and the tick.
 	headerSize = 2
+
+	// forget is the silence after which the sequence numbers may have gone around, so that any packet is new.
+	forget = 3 * time.Second
 )
 
 // guest is one connected player. The mutex of its world protects its fields, except the channel.
@@ -24,6 +30,8 @@ type guest struct {
 	state [stateSize - 1]byte
 	// seq is the sequence number of the last state.
 	seq byte
+	// heard is the time of the last state.
+	heard time.Time
 	// here is true after the first state, when the others can see the guest.
 	here bool
 	// news carries the next snapshot body to the writer of the guest; a slow guest misses some of them.
@@ -78,10 +86,11 @@ func (w *world) store(g *guest, packet []byte) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if g.here && int8(packet[0]-g.seq) <= 0 {
+	if g.here && int8(packet[0]-g.seq) <= 0 && time.Since(g.heard) < forget {
 		return
 	}
 	g.seq = packet[0]
+	g.heard = time.Now()
 	g.here = true
 	copy(g.state[:], packet[1:])
 }

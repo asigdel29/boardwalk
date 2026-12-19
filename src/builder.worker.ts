@@ -8,10 +8,14 @@ export type Order = { chunk: [number, number] | null; from: number; to: number }
 
 const ready = drawSigns();
 
-self.onmessage = async ({ data }: MessageEvent<Order>): Promise<void> => {
+/** Builds what an order asks for and sends it to the page. */
+async function build({ data }: MessageEvent<Order>): Promise<void> {
   await ready;
   const built: Built = data.chunk ? buildChunk(...data.chunk) : buildHorizon();
   built.pieces = built.pieces.filter((piece) => piece.level >= data.from && piece.level < data.to);
   const buffers = built.pieces.flatMap(({ solids }) => Object.values(solids).map((array) => array.buffer as ArrayBuffer));
   self.postMessage(built, { transfer: buffers });
-};
+}
+
+// The page hears only of errors that leave the worker in this way.
+self.onmessage = (e: MessageEvent<Order>): void => void build(e).catch(reportError);

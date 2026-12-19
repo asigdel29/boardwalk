@@ -2,7 +2,7 @@
 import { Raycaster, Vector2, Vector3 } from 'three/webgpu';
 import type { PerspectiveCamera } from 'three/webgpu';
 import { StreetWalker, allStreets, streetTiles, turnTo } from './actors';
-import { BOARD, COLS, DEPTH, STATIONS, TILE, centre, codeAt, findPath, groundHeight, isOpen, nearestOpen, toTile } from './city';
+import { BOARD, COLS, DEPTH, STATIONS, TILE, centre, codeAt, findPath, groundHeight, isFree, isOpen, nearestFree, toTile } from './city';
 import type { Mount, Point } from './city';
 import type { City } from './cityMesh';
 import type { Match } from './match';
@@ -227,13 +227,23 @@ export class Game {
     let drag: { id: number; x: number; y: number; moved: number } | null = null;
 
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLButtonElement || e.metaKey || e.ctrlKey) return;
+      // A dialog keeps its keys, and a button keeps those that press it.
+      const at = e.target as Element;
+      if (e.metaKey || e.ctrlKey || at.closest('dialog, [role=dialog]') || (at.closest('button') && ['Space', 'Enter'].includes(e.code))) return;
       if (!e.repeat && e.code === 'Space') this.strikeOrHop();
       if (!e.repeat && e.code === 'KeyE') this.use();
       this.held.add(e.code);
       if (e.code in KEYS || e.code === 'Space') e.preventDefault();
     }, on);
-    window.addEventListener('keyup', (e) => this.held.delete(e.code), on);
+    window.addEventListener('keyup', (e) => {
+      // A Mac does not tell which keys went up while Command was down.
+      if (e.key === 'Meta') this.held.clear();
+      this.held.delete(e.code);
+    }, on);
+    // After a click, the keys belong to the game again; the detail is 0 for a button that a key pressed.
+    window.addEventListener('click', (e) => {
+      if (e.detail) (e.target as Element).closest('button')?.blur();
+    }, on);
     window.addEventListener('blur', () => this.held.clear(), on);
 
     canvas.style.touchAction = 'none';
@@ -314,6 +324,9 @@ export class Game {
   /** Takes a place behind the white pieces. */
   private sitDown(): void {
     this.playing = true;
+    this.prey = null;
+    this.wanted = null;
+    this.swing = 0;
     this.path = findPath(this.hero, { x: BOARD.x, z: BOARD.z + BOARD.square * 4 + 1.4 }) ?? [];
   }
 
@@ -379,9 +392,10 @@ export class Game {
     } else {
       if (this.prey) {
         const p = this.prey.walker.at;
-        const close = p.distanceTo(hero) < REACH - 0.7;
+        const goal = this.path.at(-1);
         if (this.prey.burst) this.prey = null;
-        this.path = close || !this.prey ? [] : findPath(hero, p) ?? [];
+        if (!this.prey || p.distanceTo(hero) < REACH - 0.7) this.path = [];
+        else if (!goal || Math.hypot(goal.x - p.x, goal.z - p.z) > 1) this.path = findPath(hero, p) ?? [];
       }
       if (this.wanted && Math.hypot(this.wanted.at.x - hero.x, this.wanted.at.z - hero.z) < ARM - 0.6) {
         this.mount(this.wanted);
@@ -514,7 +528,6 @@ export class Game {
     }
     if (this.prey || (hit === reach && toGround > 4000)) return;
     const p = { x: from.x + way.x * hit, z: from.z + way.z * hit };
-    const goal = isOpen(toTile(p.x), toTile(p.z)) && hit === reach ? p : nearestOpen(p);
-    this.path = findPath(this.hero, goal) ?? [];
+    this.path = findPath(this.hero, hit === reach && isFree(p) ? p : nearestFree(p)) ?? [];
   }
 }
