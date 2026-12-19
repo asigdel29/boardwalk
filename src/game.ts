@@ -187,6 +187,7 @@ export class Game {
     this.yaw = (yaw * Math.PI) / 180;
     this.heading = this.yaw;
     this.match.onHit = (at) => this.feel.hit(at);
+    this.sky.onFlash = (distance) => this.feel.space.thunder(distance);
     this.restart();
   }
 

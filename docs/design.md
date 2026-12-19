@@ -1,6 +1,6 @@
 # Design
 
-This document gives the goals, the decisions and the limits. `picture.md` and `relay.md` describe the two large mechanisms.
+This document gives the goals, the decisions and the limits. `picture.md`, `sound.md` and `relay.md` describe the three large mechanisms.
 
 ## Goals
 
@@ -23,7 +23,7 @@ This document gives the goals, the decisions and the limits. `picture.md` and `r
 - **The game forgives small errors.** A jump works up to 120 ms after the edge of a ramp. It also works up to 150 ms before a landing. A second blow of the sword waits for the end of the first.
 - **An order has a name, and a key has an order.** The game knows "strike", not "Space". The player can thus change each key, and the texts show the new one.
 - **A controller can do everything.** Its direction buttons move through the menus and over the chessboard. The middle 15 percent of a stick does nothing, and small moves of a stick are fine.
-- **Code makes all sounds.** They are square waves and noise with one bit, like the picture.
+- **Code makes all sounds and all music.** They are square waves and noise with one bit, like the picture. The music is so old that it belongs to nobody.
 - **Chess, street pawns and lost pieces are local.** Each player has a different game, different pawns and different finds.
 - **The sky belongs to the page.** Each player has a different hour and weather, so that each visit starts with the same clear morning.
 
@@ -41,6 +41,6 @@ This document gives the goals, the decisions and the limits. `picture.md` and `r
 
 - Players on different instances of the relay do not see each other.
 - The relay does not check the positions that players send. A changed page can thus put its figure at any place on the map.
-- Other players have no names, no sound and no chat.
+- Other players have no names, no voice and no chat.
 - Safari on a phone has no vibration.
 - The relay runs in one region, in the east of the United States. Its distance sets the delay of the other players. Light in a cable needs about 1 ms for 100 km and back. An answer in 2 ms is thus possible only nearer than 200 km.

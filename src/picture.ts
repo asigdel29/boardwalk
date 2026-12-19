@@ -2,6 +2,7 @@
 import { BasicShadowMap, DirectionalLight, Frustum, HemisphereLight, Matrix4, Mesh, PerspectiveCamera, Scene, Sphere, Vector3, WebGPURenderer } from 'three/webgpu';
 import { Scenery, Traffic } from './actors';
 import { centre, groundHeight, toTile, turnTo } from './city';
+import type { Mount } from './city';
 import { CALM } from './feel';
 import { Troop } from './figures';
 import type { Role } from './figures';
@@ -10,10 +11,12 @@ import type { Game, Hud } from './game';
 import { InkPass } from './ink';
 import { P, solid } from './kit';
 import { Lamps } from './lamps';
+import { PIECES } from './pieces';
 import { Stable } from './mounts';
 import { air, inkTime, sunlit, view } from './shade';
 import { sunAt } from './sky';
 import type { Light } from './sky';
+import type { Thing } from './space';
 import { inkMaterial, instances, outline } from './surface';
 import { Treasure } from './treasure';
 
@@ -22,6 +25,9 @@ const CROWD: Role[] = ['pawn', 'queen', 'bishop', 'rook', 'king'];
 
 /** Figures for other players. The limit of a world in api/world.ts must not be higher. */
 const GUESTS = 100;
+
+/** How another player sounds, on foot or on a ride. */
+const GUEST_SOUND: Record<Mount | 'feet', Thing['kind']> = { feet: 'feet', horse: 'hoofs', bike: 'bike' };
 
 /** Strength of the sun and of the light from the sky, at the start of a visit. */
 const SUN = Math.PI * 1.1;
@@ -204,6 +210,26 @@ export class Picture {
     chosen.scale.setScalar(landing ? 0.35 : 1);
   }
 
+  /** Gives the ears of the player all that sounds, for a moment of dt seconds, and chooses the music. Only the music goes on in the photo mode. */
+  private hear(dt: number, night: boolean): void {
+    const { game, parts: { traffic, scenery } } = this;
+    const { feel: { music, sound, space }, hero, pieces, sky, city } = game;
+    if (!sound.on) return;
+    const walks = (key: string, walkers: { at: Vector3 }[]): Thing[] => walkers.map(({ at }, i) => ({ key: key + i, kind: 'feet', at }));
+    const things: Thing[] = game.photo ? [] : [
+      { key: 'train', kind: 'train', at: scenery.train.position },
+      ...traffic.cars.map(({ at }, i): Thing => ({ key: `car${i}`, kind: 'car', at })),
+      ...game.link.guests.seen.map((at): Thing => ({ key: `guest${at.id}${at.mount}`, kind: GUEST_SOUND[at.mount ?? 'feet'], at })),
+      ...walks('citizen', game.citizens),
+      ...walks('pawn', game.rivals.filter(({ burst }) => !burst).map(({ walker }) => walker)),
+    ];
+    const ear = new Vector3(hero.x, hero.y + 1.7, hero.z);
+    const lost = PIECES.filter((_, i) => !game.photo && !pieces.found.has(i));
+    space.step(dt, ear, game.yaw, things, lost, sky, (from, way, limit) => city.castRay(new Vector3(from.x, from.y, from.z), new Vector3(way.x, way.y, way.z), limit));
+    const walk = night ? 'night' : 'day';
+    music.step(game.playing ? 'chess' : game.ride ? 'ride' : walk, dt);
+  }
+
   /** Moves the world by a number of seconds and draws it. */
   private draw(frame: number): void {
     const { camera, game, parts } = this;
@@ -265,6 +291,7 @@ export class Picture {
       const light = game.sky.light();
       this.weather(light);
       this.followSun(new Vector3(...light.way));
+      this.hear(Math.min(0.2, (beat - this.beat) / 30), light.lamps > 0.5);
       const hud = game.hud();
       const text = JSON.stringify(hud);
       if (text !== this.hud) this.onHud(hud);

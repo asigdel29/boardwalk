@@ -22,10 +22,10 @@ function guide({ keys, feel: { pad } }: Game, hand: Hud['hand']): [string, strin
   const name = (action: Action): string => keys.name(action);
   const [walk, run, strike, use, more] = hand === 'pad'
     ? ['Left stick', 'Press it', pad.name(PAD.south), pad.name(PAD.west), pad.name(PAD.north)]
-    : [keys.walk, name('run'), name('strike'), name('use'), (['photo', 'map', 'iso', 'pixels', 'sound'] as const).map(name).join(', ')];
+    : [keys.walk, name('run'), name('strike'), name('use'), (['photo', 'map', 'iso', 'pixels', 'sound', 'music'] as const).map(name).join(', ')];
   return [
     [walk, 'walk or steer'], [run, 'run, gallop, wheelie'], [strike, 'sword, or jump on a ride'], [use, 'ride, get off, play chess'],
-    [more, hand === 'pad' ? 'isometric view' : 'photo, map, isometric view, big pixels, sound'],
+    [more, hand === 'pad' ? 'isometric view' : 'photo, map, isometric view, big pixels, sound, music'],
     ...(hand === 'pad' ? [['Left trigger, right trigger', 'brake, gas'], ['Back', 'map'], ['Left bumper', 'photo']] as [string, string][] : []),
   ];
 }

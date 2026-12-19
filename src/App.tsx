@@ -150,6 +150,7 @@ function App({ paper }: { paper: Paper }) {
   const [hud, setHud] = useState<Hud>(() => game.hud());
   const [broken, setBroken] = useState(false);
   const [sound, setSound] = useState(game.feel.sound.on);
+  const [music, setMusic] = useState(game.feel.music.on);
   const [given, setGiven] = useState(lastAnswer);
   const [framed, setFramed] = useState(true);
   const stage = useRef<HTMLElement>(null);
@@ -163,6 +164,12 @@ function App({ paper }: { paper: Paper }) {
   const hear = (on: boolean): void => {
     game.feel.sound.on = on;
     setSound(on);
+  };
+
+  /** Switches the music. */
+  const play = (on: boolean): void => {
+    game.feel.music.on = on;
+    setMusic(on);
   };
 
   /** Shows the new answer at once, and keeps it when the server has it. */
@@ -179,7 +186,7 @@ function App({ paper }: { paper: Paper }) {
     }, (reason) => {
       report(reason);
       paper.fail();
-      game.feel.sound.engine(null);
+      game.feel.sound.end();
       setBroken(true);
     });
     void paper.opened.then(() => {
@@ -199,7 +206,7 @@ function App({ paper }: { paper: Paper }) {
   }, []);
 
   const orders: Partial<Record<Order, () => void>> = {
-    iso: () => setIso(!iso), pixels: () => setFine(!fine), sound: () => hear(!sound), options: () => setOpen('options'), map: () => setOpen('map'),
+    iso: () => setIso(!iso), pixels: () => setFine(!fine), sound: () => hear(!sound), music: () => play(!music), options: () => setOpen('options'), map: () => setOpen('map'),
     photo: () => {
       setIso(false);
       game.togglePhoto();
@@ -211,7 +218,7 @@ function App({ paper }: { paper: Paper }) {
   };
   // In the photo mode, the page does only what belongs to a picture.
   game.onOrder = (order) => {
-    if (!hud.photo || ['photo', 'shot', 'pixels', 'sound'].includes(order)) orders[order]?.();
+    if (!hud.photo || ['photo', 'shot', 'pixels', 'sound', 'music'].includes(order)) orders[order]?.();
   };
   const commands = [
     { name: 'Isometric', key: game.keys.name('iso'), on: iso, run: orders.iso! },
@@ -222,6 +229,7 @@ function App({ paper }: { paper: Paper }) {
   const options = (
     <>
       <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> Sound</label>
+      <label className="tick"><input type="checkbox" checked={music} disabled={!sound} onChange={(e) => play(e.target.checked)} /> Music</label>
       <Cookies given={given} onAnswer={decide} />
     </>
   );

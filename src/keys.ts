@@ -4,7 +4,7 @@ import { recall, remember } from './store.ts';
 /** First key of each action, by its place on the keyboard. */
 const FIRST = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', strike: 'Space', use: 'KeyE',
-  iso: 'KeyI', pixels: 'KeyP', photo: 'KeyF', map: 'KeyC', sound: 'KeyM',
+  iso: 'KeyI', pixels: 'KeyP', photo: 'KeyF', map: 'KeyC', sound: 'KeyM', music: 'KeyN',
 };
 
 /** Thing that the player can order with a key or a button. */
