@@ -75,7 +75,7 @@ sequenceDiagram
   P->>R: Positions on connection 2
 ~~~
 
-The other players see no gap. If a connection stops for a different reason, the page goes through these states:
+If the new connection reaches the same instance, the other players see no gap. On a different instance, the player comes into a different world. If a connection stops for a different reason, the page goes through these states:
 
 ~~~mermaid
 stateDiagram-v2
@@ -84,18 +84,25 @@ stateDiagram-v2
   Connecting --> Waiting: no answer in 5 s, or refused
   Live --> Waiting: closed, or no snapshot for 5 s
   Live --> Live: new connection after 280 s
+  Live --> Idle: no move for 10 min
+  Idle --> Connecting: next move
   Waiting --> Connecting: after 2 s, then 4 s, up to 60 s
 ~~~
 
-In each state, the player can move, ride and play chess. A page that is hidden does not connect, and it takes no place in a world. The relay removes a guest after 10 seconds without a packet.
+In each state, the player can move, ride and play chess. A page that is hidden does not connect, and it takes no place in a world. The relay removes a guest after 10 seconds without a packet. A page has only one connection: the relay closes the old one a second after a new one arrives.
 
 ## Traffic and cost
 
-The free plan of Vercel includes 10 GB a month of traffic from functions. These are measured values without the overhead of the network:
+The free plan of Vercel has two limits for the relay each month:
+
+- **180 hours with a player in the city.** Vercel counts the memory of an instance while a connection is open, also when nothing moves. The plan includes 360 GB-hours, and an instance has 2 GB. A player who does nothing for 10 minutes thus leaves the world.
+- **10 GB of traffic from functions.** With more than about 8 players, this limit comes first.
+
+These are measured values of the traffic, without the overhead of the network:
 
 | Players in a world | Traffic in one hour | Hours in 10 GB |
 | --- | --- | --- |
-| 2 | 0.006 GB | 1700 |
+| 2 | 0.006 GB | 1700, but the memory permits only 180 |
 | 10 | 0.09 GB | 110 |
 | 40 | 1.2 GB | 8 |
 

@@ -57,5 +57,6 @@ Each line has the name, the text, the stack and the version of the error. If `VI
 ## Watch the cost
 
 1. Open **Usage** in Vercel one time a week.
-2. Look at **Fast Origin Transfer**. The relay uses it, and `relay.md` gives the expected values.
-3. If the value is near its limit, make `CROWD` in `api/world.ts` smaller.
+2. Look at **Provisioned Memory** and **Fast Origin Transfer**. The relay uses both, and `relay.md` gives the expected values.
+3. If the traffic is near its limit, make `CROWD` in `api/world.ts` smaller.
+4. If the memory is near its limit, make `IDLE` in `src/net.ts` smaller, or change to a paid plan.
