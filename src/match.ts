@@ -36,6 +36,8 @@ export class Match {
   private seen: string[] = [];
   private acts: Act[] = [];
   private chosen = -1;
+  /** Square under the frame of the keys or the controller; -1 until the player uses it. */
+  private cursor = -1;
   private result: Result = null;
   private thinking = false;
   private opponent: Worker | null = null;
@@ -59,7 +61,8 @@ export class Match {
     if (this.result === 'draw') return 'Draw';
     if (this.result) return `Checkmate. ${this.result === 'white' ? 'White' : 'Black'} wins`;
     const check = inCheck(this.position) ? 'Check. ' : '';
-    return check + (this.position.side > 0 ? 'White to move' : 'Black is thinking');
+    const square = this.cursor < 0 ? '' : `${'ABCDEFGH'[this.cursor % 8]}${8 - (this.cursor >> 3)}. `;
+    return square + check + (this.position.side > 0 ? 'White to move' : 'Black is thinking');
   }
 
   /** Puts all pieces back. */
@@ -81,9 +84,22 @@ export class Match {
     });
   }
 
+  /** Moves the frame of the keys or the controller by squares, as [right, forward]. It starts at the pawn of the king. */
+  steer(right: number, forward: number): void {
+    const { cursor } = this;
+    const to = (at: number, by: number): number => Math.max(0, Math.min(7, at + by));
+    this.cursor = cursor < 0 ? 52 : to(cursor >> 3, -forward) * 8 + to(cursor % 8, right);
+  }
+
+  /** Chooses the piece or the target under the frame. */
+  pick(): void {
+    if (this.cursor >= 0) this.choose(this.cursor);
+  }
+
   /** Chooses a white piece or its target from a tap ray. */
   tap(from: Vector3, way: Vector3): void {
-    if (this.acts.length || this.result || this.position.side < 0 || way.y >= 0) return;
+    if (way.y >= 0) return;
+    this.cursor = -1;
     // A body hides the squares behind it, so the bodies come first.
     let square = -1;
     let nearest = Infinity;
@@ -100,6 +116,12 @@ export class Match {
     const file = Math.floor((ground.x - BOARD.x) / BOARD.square + 4);
     const row = Math.floor((ground.z - BOARD.z) / BOARD.square + 4);
     if (square < 0 && file >= 0 && row >= 0 && file < 8 && row < 8) square = row * 8 + file;
+    this.choose(square);
+  }
+
+  /** Chooses the white piece on a square, or moves the chosen piece there. */
+  private choose(square: number): void {
+    if (this.acts.length || this.result || this.position.side < 0) return;
     const move = legalMoves(this.position).find((m) => m.from === this.chosen && m.to === square);
     this.chosen = !move && square >= 0 && this.position.board[square] > 0 ? square : -1;
     if (move) this.make(move);
@@ -119,15 +141,17 @@ export class Match {
       this.troops.get(piece.kind * piece.side)!.put(piece.at, piece.heading, { stride, swing: piece.swing, burst: piece.burst }, piece.seed);
     }
     this.pieces = this.pieces.filter((piece) => piece.burst < 1.6);
-    this.mark(active && !this.acts.length && Math.floor(time * 4) % 4 !== 0);
+    this.mark(active, !this.acts.length && Math.floor(time * 4) % 4 !== 0);
   }
 
-  /** Shows the chosen piece and its targets. */
-  private mark(on: boolean): void {
-    this.marks.count = 0;
-    if (!on || this.chosen < 0) return;
-    const squares = [this.chosen, ...legalMoves(this.position).filter((m) => m.from === this.chosen).map((m) => m.to)];
-    for (const square of squares) this.marks.setMatrixAt(this.marks.count++, new Matrix4().setPosition(spot(square)));
+  /** Shows the frame of the keys, and while `on` the chosen piece with its targets. */
+  private mark(active: boolean, on: boolean): void {
+    const squares = on && this.chosen >= 0 ? [this.chosen, ...legalMoves(this.position).filter((m) => m.from === this.chosen).map((m) => m.to)] : [];
+    const places = squares.map((square) => new Matrix4().setPosition(spot(square)));
+    // The frame stands higher than the marks, so both can be on one square.
+    if (this.cursor >= 0) places.push(new Matrix4().makeScale(1, 4, 1).setPosition(spot(this.cursor)));
+    this.marks.count = active ? places.length : 0;
+    places.forEach((place, i) => this.marks.setMatrixAt(i, place));
     this.marks.instanceMatrix.needsUpdate = true;
   }
 

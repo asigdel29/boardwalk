@@ -7,7 +7,7 @@ This document gives the goals, the decisions and the limits. `picture.md` and `r
 - Keep the look: black and white pixels, dense detail, chess theme.
 - Keep the download below 20 MB. The present size is about 0.4 MB.
 - Draw the city with 40 players at 60 pictures a second or more, also on a 4K screen.
-- Work with a mouse and keys, and with fingers on a phone.
+- Work with a mouse and keys, with fingers on a phone, and with a controller.
 
 ## Decisions
 
@@ -21,6 +21,8 @@ This document gives the goals, the decisions and the limits. `picture.md` and `r
 - **No network wait for the player.** Each page moves its own player and draws the result in the next picture. The relay gets a copy.
 - **A hit has weight.** The world stops for 80 ms, a star turns ink to paper, and the picture shakes. The star shows at most two times a second. With the setting for less motion, the page shows no star and no shake.
 - **The game forgives small errors.** A jump works up to 120 ms after the edge of a ramp. It also works up to 150 ms before a landing. A second blow of the sword waits for the end of the first.
+- **An order has a name, and a key has an order.** The game knows "strike", not "Space". The player can thus change each key, and the texts show the new one.
+- **A controller can do everything.** Its direction buttons move through the menus and over the chessboard. The middle 15 percent of a stick does nothing, and small moves of a stick are fine.
 - **Code makes all sounds.** They are square waves and noise with one bit, like the picture.
 - **Chess and street pawns are local.** Each player has a different game and different pawns.
 

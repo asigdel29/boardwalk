@@ -41,7 +41,7 @@ Other players are in the same city. Nobody needs an account. The game also works
 - Stay for the evening. A day has 12 minutes, with rain, storm, snow and fog. The lamps and the windows shine at night.
 - Set the hour and the weather, if you do not want to wait.
 - Change to the isometric view of the full city.
-- Play with a mouse and keys, or with fingers on a phone.
+- Play with a mouse and keys, with fingers on a phone, or with a controller. You can change each key.
 
 ## Architecture
 
@@ -83,6 +83,7 @@ flowchart LR
 | Game | `src/game.ts`, `src/ride.ts` | Moves the player, the rides and the camera. |
 | City threads | `src/builder.worker.ts` | Make the shapes of the city, away from the page. |
 | Chess thread | `src/opponent.worker.ts` | Finds the moves of the black pieces. |
+| Controls | `src/keys.ts`, `src/pad.ts`, `src/focus.ts` | Change keys and buttons to orders, also in the dialogs. |
 | Picture | `src/picture.ts`, `src/ink.ts` | Draws the scene and changes it to black and white pixels. |
 | Link | `src/net.ts` | Sends the position of the player, and gives smooth positions of the others. |
 | Relay | `api/world.ts` | Sends the positions of all guests to all guests. It knows no rules of the game. |
@@ -123,17 +124,22 @@ flowchart LR
 
 ## Usage
 
-| Keys | Touch | Action |
-| --- | --- | --- |
-| W, A, S, D | Stick | Walk or steer |
-| Shift | Stick at its end | Run, or gallop |
-| Space | Round button | Swing the sword, or jump on a ride |
-| E | Button | Ride, get off, or play chess |
-| Drag, wheel | Drag | Look around, zoom |
-| Click | Tap | Go there, attack a pawn, or ride |
-| I, P | Menu | Isometric view, large pixels |
-| M | Options | Sound on or off |
-| | Options | Set the hour and the weather |
+| Keys | Touch | Controller | Action |
+| --- | --- | --- | --- |
+| W, A, S, D, or arrows | Stick | Left stick, or direction buttons | Walk or steer |
+| Shift | Stick at its end | Left stick at its end, or a press on it | Run, or gallop |
+| W, S | Stick | Right and left trigger | Gas and brake on a ride |
+| Space | Round button | A | Swing the sword, or jump on a ride |
+| E | Button | X | Ride, get off, or play chess |
+| Drag, wheel | Drag | Right stick | Look around, zoom |
+| Click | Tap | | Go there, attack a pawn, or ride |
+| I, P | Menu "View" | Y | Isometric view, large pixels |
+| M | Options | Start | Sound on or off |
+| | Options | Start | Set the hour and the weather |
+
+On the chessboard, the movement keys or the direction buttons move a frame from square to square. Space or A chooses the square under the frame.
+
+To change a key, open "Options" and then "Keys...". If a different action has the new key, the two actions exchange their keys.
 
 Add `?at=x,y,angle` to the address to start at a different place. The units are tiles and degrees.
 
@@ -154,7 +160,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 
 | Command | Content |
 | --- | --- |
-| `npm test` | Map, sky, rides, chess, paper, network, relay and site functions. |
+| `npm test` | Map, sky, keys, controller, rides, chess, paper, network, relay and site functions. |
 | `npm run build` | Types of all files, and the production files. |
 | `sh scripts/gate.sh` | All tests, the size limit, the code quality numbers and the factory declaration. |
 | `sh scripts/gate.sh origin/main` | The same, and the comparison with the base. CI does the same for each pull request. |

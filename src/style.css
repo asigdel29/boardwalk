@@ -20,7 +20,7 @@ main { flex: 1; min-height: 0; }
 canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
 
 button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; cursor: pointer; }
-button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
+button:focus-visible, [data-hand='pad'] :focus { outline: 2px dashed #000; outline-offset: 2px; }
 
 .menu {
   display: flex;
@@ -91,7 +91,12 @@ select { font: inherit; color: inherit; background: #fff; border: 2px solid #000
   border-radius: 10px;
   box-shadow: 0 0 0 3px #fff, 0 0 0 7px #000;
 }
-.alert button:active { background: #000; color: #fff; }
+/* Button that goes to a different place and does not close the dialog. */
+.alert .plain { display: block; min-width: 0; margin: 0 8px 18px; box-shadow: none; }
+.keys { max-height: calc(100dvh - 320px); margin: 0 8px 14px; padding: 0; overflow-y: auto; list-style: none; }
+.keys li { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
+.alert .keys button { min-width: 92px; min-height: 30px; margin: 0 4px 0 0; padding: 0 8px; border-radius: 6px; box-shadow: none; }
+.alert button:active, .keys button[aria-pressed='true'] { background: #000; color: #fff; }
 
 /* Small window below the menu, which leaves room for the thumbs. */
 .question {
