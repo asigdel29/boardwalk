@@ -65,14 +65,20 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 The relay is a function on Vercel, at `/api/world`. It uses a WebSocket. Each player sends 10 bytes, 20 times a second. The relay sends one picture of the world back to each player at the same rate. A player who is alone sends and gets only one packet a second.
 
 - **One instance is one world.** Vercel can start more than one instance. Players on different instances do not see each other.
-- **Vercel ends each connection after 300 seconds.** The page opens a new one after 280 seconds and then closes the old one. The other players see no gap.
+- **Vercel ends each connection after 300 seconds.** The page opens a new one after 280 seconds and then closes the old one. If the new one reaches the same instance, the other players see no gap.
 - **A world holds 40 guests**, and a maximum of 20 from one address. The next guest is alone, and tries again.
+- **A player who does nothing for ten minutes leaves the world**, and comes back with the next move.
 
-The free plan of Vercel includes 10 GB a month of traffic from functions. These are measured values without the overhead of the network:
+The free plan of Vercel has two limits for the relay each month:
+
+- **180 hours with a player in the city.** Vercel counts the memory of an instance while a connection is open, also when nothing moves. The plan includes 360 GB-hours, and an instance has 2 GB.
+- **10 GB of traffic from functions.** With more than about 8 players, this limit comes first.
+
+These are measured values of the traffic, without the overhead of the network:
 
 | Players in a world | Traffic in one hour | Hours in 10 GB |
 | --- | --- | --- |
-| 2 | 0.006 GB | 1700 |
+| 2 | 0.006 GB | 1700, but the memory permits only 180 |
 | 10 | 0.09 GB | 110 |
 | 40 | 1.2 GB | 8 |
 

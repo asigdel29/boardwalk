@@ -31,10 +31,10 @@ const world: (Guest | undefined)[] = Array(CROWD).fill(undefined);
 let timer: NodeJS.Timeout | undefined;
 
 /** Name of the guest who sends a request. */
-const nameOf = (request: IncomingMessage): string => /\?guest=([0-9a-f-]{36})$/.exec(request.url ?? '')?.[1] ?? '';
+const nameOf = (request: IncomingMessage): string => /\?guest=([0-9a-f]{32})$/.exec(request.url ?? '')?.[1] ?? '';
 
-/** Address of the visitor, which the host writes into the request. One home owns all IPv6 addresses with the same first four groups. */
-const addressOf = (request: IncomingMessage): string => String(request.headers['x-real-ip']).split(':', 4).join(':');
+/** Address of the visitor, which the host writes into the request. One home owns all IPv6 addresses with the same first four groups; "::" stands for groups of zeros. */
+const addressOf = (request: IncomingMessage): string => String(request.headers['x-real-ip']).split('::')[0].split(':', 4).join(':');
 
 /** Status that refuses a request, or 0 for a welcome guest. A page of another site must not use the visitors of that site as guests here. */
 function refusal(request: IncomingMessage): number {
@@ -46,9 +46,14 @@ function refusal(request: IncomingMessage): number {
   return guests.length < CROWD && neighbours.length < TOGETHER ? 0 : 503;
 }
 
+/** Plans the next snapshot for the middle of a beat: a timer that is a little early or late still gets the right number. */
+function plan(tick: number): void {
+  clearTimeout(timer);
+  timer = setTimeout(beat, (tick + 0.5) * BEAT - Date.now());
+}
+
 /** Sends a snapshot to all guests and plans the next one. Each snapshot starts with the slot of its reader and the number of the beat. */
 function beat(): void {
-  clearTimeout(timer);
   const now = Date.now();
   // The clock gives the number, so that a page can go to another instance and still knows which snapshot is newer.
   const tick = Math.floor(now / BEAT);
@@ -60,8 +65,7 @@ function beat(): void {
     // A guest with a slow connection misses this snapshot, because the next one replaces it.
     else if (!guest.socket.bufferedAmount) guest.socket.send(Buffer.concat([Buffer.of(slot, tick & 255), ...stances]));
   });
-  // The middle of a beat is the safest moment: a timer that is a little early or late still gets the right number.
-  if (guests.length) timer = setTimeout(beat, (tick + (guests.length > 1 ? 1 : REST) + 0.5) * BEAT - now);
+  if (guests.length) plan(tick + (guests.length > 1 ? 1 : REST));
 }
 
 /** Gives a slot to a new guest, or a new connection to a guest who is here already. */
@@ -70,6 +74,8 @@ function welcome(socket: WebSocket, request: IncomingMessage): void {
   const known = world.find((guest) => guest?.name === name);
   const guest: Guest = known ?? { name, from: addressOf(request), socket, heard: 0, stance: null };
   const slot = known ? world.indexOf(known) : world.indexOf(undefined);
+  // The page closes its old connection itself. Without this line, one page could hold any number of them.
+  if (known) setTimeout((old: WebSocket) => old.terminate(), BEAT * REST, known.socket);
   world[slot] = guest;
   guest.socket = socket;
   guest.heard = Date.now();
@@ -84,7 +90,8 @@ function welcome(socket: WebSocket, request: IncomingMessage): void {
   });
   // The connection closes after each error. Without this line, an error of one guest would stop the world of all.
   socket.on('error', () => {});
-  beat();
+  // Many new guests in one beat cost only one snapshot.
+  plan(Math.floor(Date.now() / BEAT + 0.5));
 }
 
 // A visitor who opens the address in a browser gets an answer at once.

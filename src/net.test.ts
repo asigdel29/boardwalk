@@ -1,7 +1,8 @@
-// Tests of the packets and of the smooth movement of guests.
+// Tests of the packets, of the smooth movement of guests, and of the connection with the relay.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Guests, decode, encode } from './net.ts';
+import type { TestContext } from 'node:test';
+import { Guests, Link, decode, encode } from './net.ts';
 import type { Stance } from './net.ts';
 
 const still: Stance = { x: 100, y: 0.2, z: 200, heading: 1, mount: null, swing: false, air: false, nose: 0, lean: 0 };
@@ -87,4 +88,86 @@ test('a guest that leaves is gone, and silence stops the movement', () => {
   // After seven silent seconds the tick has gone around past the half, and looks older than the last one.
   guests.take(snapshot(0, 143, { 3: still }), 12050);
   assert.equal(guests.at(12200, 0.016).length, 1);
+});
+
+/** A connection whose other end is the test. */
+class Wire {
+  static all: Wire[] = [];
+  onmessage: ((e: { data: ArrayBuffer }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  bufferedAmount = 0;
+  closed = false;
+  sent = 0;
+  constructor() { Wire.all.push(this); }
+  send(): void { this.sent++; }
+  close(): void { this.closed = true; }
+  /** Gives a snapshot without guests. */
+  news(): void { this.onmessage?.({ data: new Uint8Array([0, Math.floor(Date.now() / 50) & 255]).buffer }); }
+}
+
+/** A page with a clock of its own. Run lets it draw for some seconds, while these connections give news. */
+function page(t: TestContext): { link: Link; place: Stance; run: (seconds: number, ...alive: number[]) => void } {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
+  Wire.all = [];
+  Object.assign(globalThis, { WebSocket: Wire, location: { origin: 'http://here' } });
+  const link = new Link();
+  const place = { ...still };
+  const run = (seconds: number, ...alive: number[]): void => {
+    for (let i = 0; i < seconds * 10; i++) {
+      t.mock.timers.tick(100);
+      link.send(() => place);
+      for (const n of alive) Wire.all[n]?.news();
+    }
+  };
+  return { link, place, run };
+}
+
+test('a page changes to a new connection before the host ends the old one', (t) => {
+  const { link, place, run } = page(t);
+  for (place.x = 1; place.x < 29; place.x++) run(10, 0);
+  run(2, 0);
+  assert.equal(Wire.all.length, 2);
+  assert.ok(link.live && !Wire.all[0].closed, 'the old connection stays until the new one gives news');
+  run(0.2, 1);
+  assert.ok(link.live && Wire.all[0].closed && !Wire.all[1].closed);
+});
+
+test('the end of the old connection does not disturb the new one', (t) => {
+  const { link, place, run } = page(t);
+  for (place.x = 1; place.x < 29; place.x++) run(10, 0);
+  run(2, 0);
+  Wire.all[0].onclose?.();
+  run(2.5);
+  assert.equal(Wire.all.length, 2, 'one new connection is enough');
+  run(0.2, 1);
+  assert.ok(link.live && !Wire.all[1].closed);
+});
+
+test('after refused calls, the end of the old connection leads to a new try at once', (t) => {
+  const { link, place, run } = page(t);
+  for (place.x = 1; place.x < 30; place.x++) {
+    run(10, 0);
+    Wire.all.slice(1).forEach((wire) => wire.onclose?.());
+  }
+  const tries = Wire.all.length;
+  Wire.all[0].onclose?.();
+  assert.ok(tries > 2 && !link.live);
+  run(3.2, tries);
+  assert.ok(link.live);
+});
+
+test('a player who does nothing leaves, and comes back with the next move', (t) => {
+  const { link, place, run } = page(t);
+  const all = Array.from({ length: 9 }, (_, n) => n);
+  run(595, ...all);
+  assert.ok(link.live);
+  run(10, ...all);
+  const calls = Wire.all.length;
+  assert.ok(!link.live && Wire.all.every((wire) => wire.closed));
+  run(600, ...all);
+  assert.equal(Wire.all.length, calls);
+  place.x++;
+  run(2, ...all);
+  assert.ok(link.live);
 });
