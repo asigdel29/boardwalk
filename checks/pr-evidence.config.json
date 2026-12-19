@@ -2,7 +2,7 @@
   "clientPaths": [
     "index.html",
     "src/*.{tsx,css}",
-    "src/{actors,buildings,cityMesh,feel,figures,ink,kit,mounts,paper,picture,places,props,signs,surface}.ts"
+    "src/{actors,atmosphere,buildings,cityMesh,feel,figures,ink,kit,lamps,mounts,paper,picture,places,props,shade,signs,sky,surface}.ts"
   ],
   "requiredSections": ["Why", "What", "How to Review", "Test Evidence"],
   "maxFiles": 20

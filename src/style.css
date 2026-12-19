@@ -39,7 +39,24 @@ button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 .menu .hint i { display: inline-block; width: 14px; height: 18px; margin-left: 4px; background: #000; clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); }
 .menu .players { padding: 5px 18px 0 0; }
 .menu output { padding-top: 5px; }
-.menu button:last-of-type { margin-right: auto; }
+.menu > button:last-of-type { margin-right: auto; }
+.menu .clock { padding: 5px 18px 0 0; }
+
+/* Menu that comes down from its title. */
+.drop {
+  position: fixed;
+  inset: 36px auto auto 8px;
+  position-anchor: --view;
+  left: anchor(left, 8px);
+  margin: 0;
+  padding: 4px 0;
+  color: #000;
+  background: #fff;
+  border: 2px solid #000;
+  box-shadow: 4px 4px 0 #000;
+}
+[popovertarget='view'] { anchor-name: --view; }
+.menu .drop button { display: flex; width: 100%; min-width: 200px; min-height: 36px; align-items: center; justify-content: space-between; padding: 0 16px 0 30px; }
 
 .alert {
   position: fixed;
@@ -57,7 +74,13 @@ button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 .alert p { margin: 0 8px 14px; line-height: 1.15; }
 .alert dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0 8px 18px; }
 .alert dd { margin: 0; }
-.alert label { display: block; margin: 0 8px 14px; font-size: 16px; accent-color: #000; }
+.alert label { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 32px; margin: 0 8px 8px; accent-color: #000; }
+/* At the side, so that the player sees the city change. */
+.options { width: min(400px, calc(100vw - 16px)); max-height: calc(100dvh - 48px); margin: 8px 8px auto auto; overflow-y: auto; }
+.alert .tick { justify-content: start; }
+input[type='checkbox'] { width: 18px; height: 18px; margin: 0; }
+input[type='range'] { flex: 1; accent-color: #000; }
+select { font: inherit; color: inherit; background: #fff; border: 2px solid #000; border-radius: 0; padding: 2px 6px; }
 .alert button {
   display: block;
   min-width: 120px;
@@ -165,8 +188,8 @@ kbd { font: inherit; padding-left: 8px; }
 @media (max-width: 520px) {
   .menu .hint { font-size: 18px; padding: 8px 8px 0 0; }
   .menu { padding: 0 4px; }
-  /* A phone has no room for the title, the pixel size and the number of players. */
-  .menu strong, .menu button:nth-of-type(2), .menu .players { display: none; }
+  /* A phone has no room for the title, the clock and the number of players. */
+  .menu strong, .menu .clock, .menu .players { display: none; }
   .menu button { padding: 0 9px; }
   .alert dl { display: none; }
   /* The button to leave the board is below. */

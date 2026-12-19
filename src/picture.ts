@@ -1,15 +1,20 @@
 // The picture of the world: draws the city, the player and everything that moves, and sends it through the ink pass.
-import { AmbientLight, BasicShadowMap, DirectionalLight, Frustum, Matrix4, Mesh, PerspectiveCamera, Scene, Sphere, Vector3, WebGPURenderer } from 'three/webgpu';
+import { BasicShadowMap, DirectionalLight, Frustum, HemisphereLight, Matrix4, Mesh, PerspectiveCamera, Scene, Sphere, Vector3, WebGPURenderer } from 'three/webgpu';
 import { Scenery, Traffic } from './actors';
 import { centre, groundHeight, toTile, turnTo } from './city';
+import { CALM } from './feel';
 import { Troop } from './figures';
 import type { Role } from './figures';
 import { RIVALS } from './game';
 import type { Game, Hud } from './game';
 import { InkPass } from './ink';
 import { P, solid } from './kit';
+import { Lamps } from './lamps';
 import { Stable } from './mounts';
-import { inkMaterial, inkTime, instances, outline, view } from './surface';
+import { air, inkTime, sunlit, view } from './shade';
+import { sunAt } from './sky';
+import type { Light } from './sky';
+import { inkMaterial, instances, outline } from './surface';
 
 /** Roles of the people on the streets. */
 const CROWD: Role[] = ['pawn', 'queen', 'bishop', 'rook', 'king'];
@@ -17,10 +22,16 @@ const CROWD: Role[] = ['pawn', 'queen', 'bishop', 'rook', 'king'];
 /** Figures for other players. The limit of a world in api/world.ts must not be higher. */
 const GUESTS = 100;
 
-/** Direction to the sun, the half width of the area with shadows in metres (street and isometric view), and the shadow pixels on a side. */
-const SUN = new Vector3(90, 170, 118).normalize();
+/** Strength of the sun and of the light from the sky, at the start of a visit. */
+const SUN = Math.PI * 1.1;
+const SKY = Math.PI * 0.58;
+
+/** Half width of the area with shadows in metres (street and isometric view), and the shadow pixels on a side. */
 const SHADE = { street: 80, isometric: 150 };
 const SHADOW_SIZE = 2048;
+
+/** Limbs move in twelve steps a second, like the hand-drawn frames of the period. */
+const twelfth = (n: number): number => Math.floor(n * 3) / 3;
 
 /** Arrow that shows where the knight is in the isometric view; it draws through buildings. */
 function markerMesh(): Mesh {
@@ -41,7 +52,10 @@ export class Picture {
   scale = 1;
   private readonly renderer = new WebGPURenderer();
   private readonly camera = new PerspectiveCamera(52, 1, 0.2, 1500);
-  private readonly sun = new DirectionalLight(0xffffff, Math.PI * 1.1);
+  /** The sun by day and the moon at night, and the light from the sky and from the ground. */
+  private readonly sun = new DirectionalLight(0xffffff, SUN);
+  private readonly dome = new HemisphereLight(0xffffff, 0xffffff, SKY);
+  private readonly lamps = new Lamps();
   private readonly ink: InkPass;
   private readonly parts;
   private onHud: (hud: Hud) => void = () => {};
@@ -59,7 +73,7 @@ export class Picture {
     shadow.autoUpdate = false;
     shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
     Object.assign(shadow.camera, { near: 20, far: 480 });
-    Object.assign(shadow, { normalBias: 0.12, bias: -0.0006 });
+    Object.assign(shadow, { normalBias: 0.12, bias: -0.0006, filterNode: sunlit });
 
     const chosen = instances(solid((k) => outline(k, 3.7, 0.5, 0.12)), 1, false);
     chosen.visible = false;
@@ -76,9 +90,9 @@ export class Picture {
     };
     this.parts = parts;
     const moving = [parts.hero, ...parts.citizens, ...parts.guests, parts.rivals, parts.stable, parts.traffic, parts.scenery];
-    const scene = new Scene().add(new AmbientLight(0xffffff, Math.PI * 0.58), this.sun, chosen, parts.marker);
+    const scene = new Scene().add(this.dome, this.sun, chosen, parts.marker);
     scene.add(...[game.city, game.match, ...moving].map(({ node }) => node));
-    this.ink = new InkPass(this.renderer, scene, this.camera);
+    this.ink = new InkPass(this.renderer, scene, this.camera, this.lamps);
     // Lets a test read positions and find screen points; not in the production build.
     if (import.meta.env.DEV) Object.assign(window, { game, camera: this.camera, renderer: this.renderer });
   }
@@ -114,8 +128,26 @@ export class Picture {
     this.camera.aspect = clientWidth / clientHeight;
   }
 
+  /** Gives the light and the weather of this moment to the lamps of the scene and to the shaders. */
+  private weather(light: Light): void {
+    const { sun, dome, game } = this;
+    const { sky } = game;
+    sun.intensity = SUN * light.beam;
+    dome.color.setScalar(light.above);
+    dome.groundColor.setScalar(light.below);
+    air.way.value.set(...light.way);
+    air.sun.value.set(...sunAt(sky.hour));
+    air.day.value = Math.min(1, light.above);
+    air.lamps.value = light.lamps;
+    for (const key of ['rain', 'snow', 'fog', 'cloud', 'wind'] as const) air[key].value = sky.air[key];
+    air.wet.value = sky.wet;
+    air.cover.value = sky.cover;
+    air.flash.value = sky.flash && !CALM.matches ? 1 : 0;
+    if (light.lamps > 0) this.lamps.draw(this.renderer, game.city.lamps, [...this.parts.traffic.cars, ...(game.ride?.kind === 'bike' ? [game.ride] : [])]);
+  }
+
   /** Moves the sun with the player, in whole shadow pixels so that the edges of the shadows stay still. */
-  private followSun(): void {
+  private followSun(way: Vector3): void {
     const { game, sun } = this;
     const reach = SHADE.street + (SHADE.isometric - SHADE.street) * game.flat;
     // On the street the area with shadows lies before the camera.
@@ -126,14 +158,29 @@ export class Picture {
       Object.assign(lens, { left: -reach, right: reach, top: reach, bottom: -reach });
       lens.updateProjectionMatrix();
     }
-    const right = new Vector3(0, 1, 0).cross(SUN).normalize();
-    const up = SUN.clone().cross(right);
+    const right = new Vector3(0, 1, 0).cross(way).normalize();
+    const up = way.clone().cross(right);
     const texel = (reach * 2) / SHADOW_SIZE;
     const snap = (axis: Vector3): Vector3 => axis.clone().multiplyScalar(Math.round(at.dot(axis) / texel) * texel);
-    sun.target.position.copy(snap(right)).add(snap(up)).addScaledVector(SUN, at.dot(SUN));
-    sun.position.copy(sun.target.position).addScaledVector(SUN, 260);
+    sun.target.position.copy(snap(right)).add(snap(up)).addScaledVector(way, at.dot(way));
+    sun.position.copy(sun.target.position).addScaledVector(way, 260);
     sun.target.updateMatrixWorld();
-    sun.shadow.needsUpdate = true;
+    // Below this strength, a shadow changes less than one dot of sixteen.
+    sun.shadow.needsUpdate = sun.intensity > SUN * 0.055;
+  }
+
+  /** Puts the other players in their places. */
+  private drawGuests(frame: number, sees: (p: Vector3, radius: number) => boolean): void {
+    const { game, parts } = this;
+    for (const troop of parts.guests) troop.clear();
+    for (const guest of game.link.guests.at(performance.now(), frame)) {
+      const at = new Vector3(guest.x, guest.y, guest.z);
+      if (!sees(at, 2)) continue;
+      const troop = parts.guests[guest.id % 2];
+      const look = { stride: guest.speed > 0.5 ? twelfth(guest.travelled * 1.5) : 0, swing: guest.blow, burst: 0 };
+      if (!guest.mount) troop.put(at, guest.heading, look);
+      else troop.seat(parts.stable.put(guest.mount, at, { ...guest, air: Number(guest.air), steer: guest.lean }), { ...look, seat: guest.mount });
+    }
   }
 
   /** Moves the world by a number of seconds and draws it. */
@@ -154,8 +201,6 @@ export class Picture {
       return distance * view.pixel.value < 0.16 && (distance < 14 || frustum.intersectsSphere(new Sphere(p, radius + 2)));
     };
 
-    // Limbs move in twelve steps a second, like the hand-drawn frames of the period.
-    const twelfth = (n: number): number => Math.floor(n * 3) / 3;
     parts.stable.clear();
     for (const ride of game.rides) {
       if (ride !== game.ride && sees(new Vector3(ride.at.x, ride.at.y + 1, ride.at.z), 1.5)) parts.stable.put(ride.kind, ride.at, ride);
@@ -165,15 +210,7 @@ export class Picture {
     if (game.ride) parts.hero.seat(parts.stable.put(game.ride.kind, game.ride.at, game.ride), { ...pose, seat: game.ride.kind });
     else parts.hero.put(game.hero, game.heading, pose);
 
-    for (const troop of parts.guests) troop.clear();
-    for (const guest of game.link.guests.at(performance.now(), frame)) {
-      const at = new Vector3(guest.x, guest.y, guest.z);
-      if (!sees(at, 2)) continue;
-      const troop = parts.guests[guest.id % 2];
-      const look = { stride: guest.speed > 0.5 ? twelfth(guest.travelled * 1.5) : 0, swing: guest.blow, burst: 0 };
-      if (!guest.mount) troop.put(at, guest.heading, look);
-      else troop.seat(parts.stable.put(guest.mount, at, { ...guest, air: Number(guest.air), steer: guest.lean }), { ...look, seat: guest.mount });
-    }
+    this.drawGuests(frame, sees);
 
     for (const troop of parts.citizens) troop.clear();
     game.citizens.forEach((w, i) => {
@@ -209,7 +246,11 @@ export class Picture {
 
     // Shadows move in steps too: 30 times a second is enough for a picture of 1988.
     const beat = Math.floor(time * 30);
-    if (beat !== this.beat) this.followSun();
+    if (beat !== this.beat) {
+      const light = game.sky.light();
+      this.weather(light);
+      this.followSun(new Vector3(...light.way));
+    }
     this.beat = beat;
 
     const hud = game.hud();

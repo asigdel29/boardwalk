@@ -10,6 +10,7 @@ import type { Match } from './match';
 import { Link } from './net';
 import type { Stance } from './net';
 import { Ride } from './ride';
+import { Sky } from './sky';
 
 /** Number of black pawns to capture. */
 export const RIVALS = 8;
@@ -68,7 +69,12 @@ export type Hud = {
   players: number;
   /** Text about the game of chess, or null when nobody plays. */
   chess: string | null;
+  /** Hour of the city as text, in steps of ten minutes. */
+  clock: string;
 };
+
+/** Hour of the day as a clock shows it, in steps of ten minutes. */
+const clockText = (hour: number): string => `${Math.floor(hour)}:${Math.floor((hour % 1) * 6)}0`;
 
 /** Everything that changes from frame to frame and must not cause a React render. */
 export class Game {
@@ -103,6 +109,8 @@ export class Game {
   private lessons = [...LESSONS];
   private patience = 0;
   readonly feel = new Feel();
+  /** Hour and weather of the city. */
+  readonly sky = new Sky();
   readonly citizens = streetTiles(CITIZENS, 2).map((t, i) => new StreetWalker(t, 1.5 + (i % 3) * 0.3, i % 2 ? 2.9 : 3.2));
   rivals: Rival[] = [];
   /** True while the hero plays chess; the board then owns taps and the camera. */
@@ -138,6 +146,7 @@ export class Game {
   /** Advances the player for one frame. */
   step(dt: number): void {
     this.link.send(() => this.stance());
+    if (this.open) this.sky.step(dt);
     for (const rival of this.rivals) if (rival.burst) rival.burst += dt;
     if (this.ride) this.drive(this.ride, dt);
     else this.walk(dt);
@@ -180,7 +189,7 @@ export class Game {
       near: near instanceof Ride ? near.kind : near, riding: this.ride?.kind ?? null, hint, turn,
       lesson: lesson ? (FINGERS ? lesson.touch : lesson.keys) : '',
       ready: this.city.ready, players: this.link.live ? this.link.guests.count + 1 : 0,
-      chess: this.playing ? this.match.status : null,
+      chess: this.playing ? this.match.status : null, clock: clockText(this.sky.hour),
     };
   }
 

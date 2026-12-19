@@ -2,7 +2,7 @@
 import { CHUNK, COLS, DEPTH, KERB, LOTS, LOW, RAMP, RAMPS, SIDES, TILE, centre, codeAt, isStreet, rampEnd, rampHeight, tileRandom, toTile } from './city';
 import type { Box, Lot } from './city';
 import { Kit, P } from './kit';
-import type { Corner, Piece, Triple } from './kit';
+import type { Corner, Lamp, Piece, Triple } from './kit';
 import { PLACES, billboard } from './places';
 import { POSTERS, SHOP_NAMES, STREET_NAMES, WORKS_NAMES, statueKind, statueText } from './texts';
 import {
@@ -1079,7 +1079,8 @@ function bridgeTower(k: Kit, wind: number): void {
 /** Lantern that stands on a wall. */
 function lantern(k: Kit): void {
   k.box([0, 0, 0], [0.5, 0.1, 0.5]);
-  k.box([0, 0.1, 0], [0.34, 0.5, 0.34]);
+  k.box([0, 0.1, 0], [0.34, 0.5, 0.34], P.lantern);
+  k.light(0, 0, 6);
   for (const x of [-0.17, 0.17]) for (const z of [-0.17, 0.17]) k.box([x, 0.1, z], [0.05, 0.5, 0.05], P.plain, 0.02);
   k.tube([0, 0.6, 0], 0.04, 0.38, 0.3, P.plain, 0.02, 4);
 }
@@ -1285,8 +1286,8 @@ function horizon(k: Kit, middle: Triple): void {
   }
 }
 
-/** Result of one chunk: the pieces to draw, the blockers, and the places where smoke rises as [x, y, z]. */
-export type Built = { pieces: Piece[]; blockers: Blocker[]; chimneys: Triple[] };
+/** Result of one chunk: the pieces to draw, the blockers, the places where smoke rises as [x, y, z], and the lamps. */
+export type Built = { pieces: Piece[]; blockers: Blocker[]; chimneys: Triple[]; lamps: Lamp[] };
 
 /** Wooden take-off ramp of planks on a trestle, with its low end on the position and its way up along +z. */
 function ramp(k: Kit): void {
@@ -1353,7 +1354,7 @@ export function buildChunk(cx: number, cy: number): Built {
     blockers.push({ ...rampEnd(at), height: RAMP.height - 0.25 });
   }
   coast(k, cx * CHUNK, cy * CHUNK);
-  return { pieces: k.pieces(), blockers, chimneys: k.marks.map((m) => [m.x, m.y, m.z]) };
+  return { pieces: k.pieces(), blockers, chimneys: k.marks.map((m) => [m.x, m.y, m.z]), lamps: k.lights };
 }
 
 /** Builds the sea and everything on the horizon. */
@@ -1362,5 +1363,5 @@ export function buildHorizon(): Built {
   const middle: Triple = [(COLS * TILE) / 2, -1.2, (DEPTH * TILE) / 2];
   k.box([middle[0], -1.3, middle[2]], [3200, 0.1, 3200], P.water, 0);
   horizon(k, middle);
-  return { pieces: k.pieces(), blockers: [], chimneys: [] };
+  return { pieces: k.pieces(), blockers: [], chimneys: [], lamps: [] };
 }

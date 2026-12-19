@@ -24,6 +24,8 @@ This document gives the goals, the decisions and the limits. `picture.md` and `r
 - **Code makes all sounds.** They are square waves and noise with one bit, like the picture.
 - **Chess and street pawns are local.** Each player has a different game and different pawns.
 
+- **The sky belongs to the page.** Each player has a different hour and weather, so that each visit starts with the same clear morning.
+
 ### System
 
 - **The game goes on without its parts.** It works without a relay, without PostHog and without the chess thread. If the graphics processor stops, the page shows a message.

@@ -1,40 +1,15 @@
 // Surface engraving: one procedural material that draws every pattern of the world from a few numbers per vertex.
-import { InstancedMesh, MeshLambertNodeMaterial, Vector3 } from 'three/webgpu';
+import { InstancedMesh, MeshLambertNodeMaterial } from 'three/webgpu';
 import type { BufferGeometry } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, clamp, diffuseColor, exp2, float, floor, fract, log2, fwidth, length, max, min, mix, mod, mx_noise_float, normalGeometry, normalView, positionGeometry,
-  renderGroup, select, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3,
+  Fn, If, abs, attribute, clamp, exp2, float, floor, fract, log2, fwidth, length, max, min, mix, mod, mx_noise_float, normalGeometry, normalView, normalWorld, positionGeometry,
+  positionWorld, select, sin, smoothstep, sqrt, step, texture, uv, vec2, vec3,
 } from 'three/tsl';
 import { P } from './kit';
 import type { Kit } from './kit';
+import { air, cellNoise, inkTime, ticks, view, within } from './shade';
+import type { Node } from './shade';
 import { signTexture } from './signs';
-
-// TSL node types change between releases and add nothing here, so shader values are untyped.
-export type Node = any;
-
-/** Value that all objects share; the GPU gets it once for each pass and not for each object. */
-const shared = (value: number | Vector3): Node => (uniform as Node)(value).setGroup(renderGroup);
-
-/** Clock for the water pattern, in seconds; it moves in steps, as a 1988 machine would. */
-export const inkTime = shared(0);
-
-/** Camera data for the small-part filter and the view hole; the ink pass updates it. */
-export const view = {
-  /** Camera position in world coordinates. */
-  eye: shared(new Vector3()),
-  /** Size of a picture pixel, in metres, at a distance of one metre. */
-  pixel: shared(0.001),
-  /** Factor on the pixel size for the choice of details; slow devices use a higher one and draw less. */
-  thrift: shared(1),
-  /** Breast of the hero in world coordinates; props on the way from the camera to this point disappear. */
-  hero: shared(new Vector3()),
-};
-
-/** Repeatable noise in [0, 1) for a pattern cell. */
-const cellNoise = (cell: Node): Node => fract(sin(cell.x.mul(12.9898).add(cell.y.mul(78.233))).mul(43758.5453));
-
-/** 1 inside the range and 0 outside it. */
-const within = (value: Node, low: Node, high: Node): Node => step(low, value).mul(step(value, high));
 
 /** One-pixel lines at whole numbers of c; far lines melt into an even grey that the dither can show. */
 const rule = (c: Node, width: Node): Node => {
@@ -43,7 +18,7 @@ const rule = (c: Node, width: Node): Node => {
 };
 
 /** Short dashes strewn over a surface: 1 on a dash and 0 off it. */
-const flecks = (p: Node, width: Node, size: [number, number], density: number): Node => {
+const flecks = (p: Node, width: Node, size: [number, number], density: Node | number): Node => {
   const c = p.div(vec2(...size));
   const w = width.div(vec2(...size));
   const cell = floor(c);
@@ -51,8 +26,8 @@ const flecks = (p: Node, width: Node, size: [number, number], density: number): 
   const noise = cellNoise(cell);
   const dash = step(abs(f.y.sub(0.5)), max(0.1, w.y.mul(0.5)))
     .mul(step(f.x, noise.mul(7.3).fract().mul(0.6).add(0.3)))
-    .mul(step(1 - density, noise));
-  return mix(dash, density * 0.25, smoothstep(0.4, 0.8, max(w.y, w.x)));
+    .mul(step(float(1).sub(density), noise));
+  return mix(dash, float(density).mul(0.25), smoothstep(0.4, 0.8, max(w.y, w.x)));
 };
 
 /** Leaf marks: one small hanging arc in each cell, 1 on the stroke and 0 off it. */
@@ -67,7 +42,10 @@ const leafMarks = (c: Node, width: Node, density: Node): Node => {
 /** Thin wandering lines where a noise field crosses zero, such as the veins of marble. */
 const veins = (field: Node, px: Node, steepness: number): Node => step(abs(field), px.mul(steepness));
 
-/** Content of a window: q is metres from the middle of the sill line, n picks what is behind the glass. */
+/** Light in a room, from 0 to 1: more lamps burn when the night gets darker. */
+const roomLight = (n: Node): Node => step(fract(n.mul(53.7)), air.lamps.mul(0.6));
+
+/** Content of a window and its light, as a pair: q is metres from the middle of the sill line, n picks what is behind the glass. */
 const glass = (q: Node, n: Node, half: number, top: number): Node => {
   const m = fract(n.mul(17.31));
   const height = q.y.div(top);
@@ -83,13 +61,31 @@ const glass = (q: Node, n: Node, half: number, top: number): Node => {
   const room = float(1).sub(max(head, body));
   // A pot plant on the sill.
   const plant = max(step(length(q.sub(vec2(0.12, 0.36)).mul(vec2(1, 0.8))), 0.16), within(q.x, 0.03, 0.21).mul(step(q.y, 0.18)));
-  return select(n.lessThan(0.3), shine,
+  const day = select(n.lessThan(0.3), shine,
     select(n.lessThan(0.48), blind,
       select(n.lessThan(0.74), max(drape, shine.mul(step(abs(q.x), half * 0.5))),
         select(n.lessThan(0.86), max(plant, shine), room))));
+  // A lamp in the room shows who is at home, between the drapes and before the plants.
+  const night = min(room, max(drape, plant).mul(step(m, 0.7)).oneMinus());
+  const lamp = roomLight(n);
+  return vec2(mix(day, night, lamp), lamp.mul(night));
 };
 
-/** Draws the surface tone, from 0 for ink to 1 for paper. */
+/**
+ * Highlight of the sun or the moon on a smooth surface: the GGX lobe with the Fresnel part of Schlick.
+ * The roughness is from 0 to 1, and the normal may carry ripples.
+ */
+const gloss = (normal: Node, roughness: number): Node => {
+  const way = view.eye.sub(positionWorld).normalize();
+  const half = way.add(air.way).normalize();
+  const a = roughness ** 4;
+  const facing = max(normal.dot(half), 0);
+  const lobe = float(a).div(facing.mul(facing).mul(a - 1).add(1).pow2().mul(Math.PI));
+  const fresnel = float(0.04).add(max(way.dot(half), 0).oneMinus().pow(5).mul(0.96));
+  return lobe.mul(fresnel).div(4);
+};
+
+/** Draws the surface: the tone from 0 for ink to 1 for paper, and the part of it that shines by itself. */
 const engrave = (): Node => {
   const ink: Node = attribute('ink', 'vec4');
   const kind: Node = ink.x.mul(64).round().toVar();
@@ -105,6 +101,7 @@ const engrave = (): Node => {
   // Letters of a sign, 1 on a letter; a texture must be read outside of the branches.
   const letters: Node = smoothstep(0.35, 0.6, texture(signTexture, p).x).toVar();
   const out: Node = tone.toVar();
+  const glow: Node = float(0).toVar();
   const is = (id: number): Node => kind.equal(id);
   // Grime gathers where a wall meets the ground.
   const foot: Node = float(1).sub(smoothstep(0.05, 1.5, p.y)).mul(0.3).toVar();
@@ -149,7 +146,8 @@ const engrave = (): Node => {
     const border = max(step(abs(side.sub(0.54)), w.x.mul(0.5)).mul(within(q.y, 0.6, frameTop)), step(abs(q.y.sub(frameTop)), w.y.mul(0.5)).mul(step(side, 0.56)));
     const opening = step(side, 0.42).mul(within(q.y, 0.72, glassTop));
     const bars = max(step(side, max(0.025, w.x.mul(0.5))), step(abs(q.y.sub(1.4)), max(0.025, w.y.mul(0.5))));
-    const inside = max(glass(q.sub(vec2(0, 0.72)), n, 0.42, 1.2), bars);
+    const room = glass(q.sub(vec2(0, 0.72)), n, 0.42, 1.2);
+    const inside = max(room.x, bars);
     const sill = step(side, 0.64).mul(within(q.y, 0.46, 0.6));
     const under = step(side, 0.6).mul(within(q.y, 0.36, 0.46));
     const key = step(side, 0.1).mul(within(q.y, frameTop, frameTop.add(0.2)));
@@ -165,9 +163,15 @@ const engrave = (): Node => {
     const reach = w.x.div(1.6).toVar();
     const middle = mix(fine, simple, smoothstep(0.045, 0.07, reach));
     out.assign(mix(middle, mix(tone, float(1).sub(tone), 0.3), smoothstep(0.3, 0.6, reach)));
+    const open = step(side, 0.43).mul(within(q.y, 0.67, 2.0));
+    glow.assign(mix(mix(room.y.mul(opening).mul(bars.oneMinus()), roomLight(n).mul(open), smoothstep(0.045, 0.07, reach)), 0, smoothstep(0.3, 0.6, reach)));
   }).ElseIf(is(P.pane), () => {
-    const n = fract(abs(ink.z).mul(97.31));
-    out.assign(glass(p, n, 0.42, 1.15));
+    const room = glass(p, fract(abs(ink.z).mul(97.31)), 0.42, 1.15);
+    out.assign(room.x);
+    glow.assign(room.y);
+  }).ElseIf(is(P.lantern), () => {
+    out.assign(1);
+    glow.assign(step(0.02, air.lamps));
   }).ElseIf(is(P.shingle), () => {
     const size = vec2(0.46, 0.42);
     const row = p.y.div(size.y);
@@ -194,7 +198,7 @@ const engrave = (): Node => {
     const bend = mx_noise_float(vec3(q.mul(vec2(0.35, 0.6)), 1));
     const strokes = flecks(q.add(vec2(0, bend.mul(0.9))), max(gw, w), [0.9, 0.24], 0.42);
     const cloud = smoothstep(-0.15, 0.25, mx_noise_float(vec3(q.mul(0.28), 7)));
-    out.assign(max(strokes.mul(cloud), veins(bend.sub(0.05), gpx.add(px), 0.5).mul(float(1).sub(smoothstep(0.1, 0.2, gpx)))));
+    out.assign(max(strokes.mul(cloud), veins(bend.sub(0.05), gpx.add(px), 0.5).mul(float(1).sub(smoothstep(0.1, 0.2, gpx)))).add(gloss(normalWorld, 0.3)));
   }).ElseIf(is(P.lightMarble), () => {
     const q = vec3(ground.x.sub(body.y.mul(0.5)), body.y.mul(0.8), ground.y);
     const field = mx_noise_float(q.mul(0.42)).add(mx_noise_float(q.mul(1.5)).mul(0.28));
@@ -224,18 +228,21 @@ const engrave = (): Node => {
     out.assign(base.mul(float(1).sub(max(lines, ornament.mul(near)))));
   }).ElseIf(is(P.water), () => {
     // Ripples are short pieces of contour lines in a noise field that moves in steps.
-    const drift = floor(inkTime.mul(4)).div(4);
+    const drift = ticks(4);
     const q = vec3(ground.x.mul(0.42), drift.mul(0.12), ground.y.mul(0.42));
     const swell = mx_noise_float(q);
     const pieces = mx_noise_float(vec3(ground.mul(0.31), 9));
     const line = veins(swell.sub(0.12), gpx, 0.42).mul(step(0.02, pieces));
     const echo = veins(swell.sub(0.24), gpx, 0.36).mul(step(0.2, pieces));
-    const glint = flecks(ground.add(vec2(drift.mul(0.3), 0)), gw, [2.6, 0.5], 0.05);
+    // The sun and the moon lay a path of glints on the waves.
+    const path = clamp(gloss(normalWorld, 0.42), 0, 0.8).toVar();
+    const glint = flecks(ground.add(vec2(drift.mul(0.3), 0)), gw, [2.6, 0.5], path.mul(0.6).add(0.05));
     const rough = mx_noise_float(vec3(ground.mul(0.025), 3)).mul(0.06).add(0.07);
-    out.assign(mix(max(max(line, echo), glint), rough, smoothstep(0.12, 0.4, gpx)));
+    out.assign(mix(max(max(line, echo), glint), rough.add(path.mul(0.5)), smoothstep(0.12, 0.4, gpx)));
+    glow.assign(glint.mul(step(0.12, path)).mul(air.day.oneMinus()));
   }).ElseIf(is(P.foam), () => {
     // uv.y runs from the shore out to sea.
-    const drift = floor(inkTime.mul(3)).div(3);
+    const drift = ticks(3);
     const wave = mx_noise_float(vec3(ground.mul(0.8), drift.mul(0.25))).mul(0.45);
     const at = p.y.add(wave);
     const front = within(at, 0.42, float(0.5).add(gpx));
@@ -322,8 +329,14 @@ const engrave = (): Node => {
     const slant = fract(p.x.add(p.y).mul(0.5));
     const shine = within(slant, 0.1, 0.15);
     out.assign(mix(max(max(clamp(item, 0, 1), shelf), shine), 0.35, smoothstep(0.06, 0.12, px)));
+    // At night the shop window is light, and the goods stand before the light.
+    const lit = step(0.5, air.lamps);
+    out.assign(mix(out, out.oneMinus(), lit));
+    glow.assign(lit.mul(out));
   }).ElseIf(is(P.sign), () => {
     out.assign(mix(float(1).sub(letters), letters, step(tone, 0.5)));
+    // White letters shine by themselves, so that shop signs stay legible in the shade.
+    glow.assign(step(tone, 0.5).mul(letters));
   }).ElseIf(is(P.door), () => {
     // Two columns of raised panels.
     const q = vec2(fract(p.x.div(0.56).add(0)).sub(0.5).mul(0.56), fract(p.y.div(0.82)).sub(0.5).mul(0.82));
@@ -339,7 +352,7 @@ const engrave = (): Node => {
     const rivet = step(length(stud), 0.035).mul(step(inner, 0.2));
     const near = float(1).sub(smoothstep(0.03, 0.06, px));
     const streak = step(0.45, mx_noise_float(vec3(p.x.mul(3), p.y.mul(0.3), 2))).mul(0.3);
-    out.assign(abs(tone.sub(max(lines, rivet.mul(near)))).sub(streak));
+    out.assign(abs(tone.sub(max(lines, rivet.mul(near)))).sub(streak).add(gloss(normalWorld, 0.4)));
   }).ElseIf(is(P.fluted), () => {
     const lines = rule(p.x.div(0.17), w.x.div(0.17));
     out.assign(tone.mul(float(1).sub(lines)));
@@ -361,18 +374,23 @@ const engrave = (): Node => {
     const black = step(0.72, s).add(within(s, 0.48, 0.55)).add(within(s, -0.75, -0.6).mul(0.5));
     out.assign(select(tone.lessThan(0.12), black, white));
   });
-  return vec3(clamp(out, 0, 1));
+  return vec2(clamp(out, 0, 1), clamp(glow, 0, 1));
 };
 
-/** Material with the engraving as its colour; the gain is a factor on the brightness. */
+/** Tones from this number on shine by themselves; the ink pass takes the number off again. */
+export const SHINE = 2;
+
+/**
+ * Material with the engraving as its colour; the gain is a factor on the brightness. Red carries the tone, and green is full,
+ * so that the lit picture has only the light in its green part. The ink pass brings the two together.
+ */
 function engraved(gain: number): MeshLambertNodeMaterial {
   const material = new MeshLambertNodeMaterial();
   // The shadow pass needs only the form, so its shader leaves out the patterns.
-  material.colorNode = Fn((builder: Node) => (builder.material.isShadowPassMaterial ? vec3(1) : engrave().mul(gain)))();
-  // White letters shine by themselves, so that shop signs stay legible in the shade.
-  material.emissiveNode = Fn(() => {
-    const ink: Node = attribute('ink', 'vec4');
-    return select(ink.x.mul(64).round().equal(P.sign).and(ink.y.lessThan(0.5)), diffuseColor.rgb.div(gain), vec3(0));
+  material.colorNode = Fn((builder: Node) => {
+    if (builder.material.isShadowPassMaterial) return vec3(1);
+    const drawn = engrave().toVar();
+    return vec3(drawn.x.mul(gain).add(step(0.5, drawn.y).mul(SHINE)), 1, 0);
   })();
   return material;
 }
@@ -408,6 +426,12 @@ cityMaterial.positionNode = Fn(() => {
   const along = clamp(part.xyz.sub(view.eye).dot(way).div(max(way.dot(way), 0.01)), 0, 1);
   const aside = length(part.xyz.sub(view.eye.add(way.mul(along))));
   const blocks = radius.greaterThan(0).and(along.lessThan(0.86)).and(aside.lessThan(radius.mul(0.62).add(0.35)));
-  const tiny = size.greaterThan(attribute('ink', 'vec4').w).and(attribute('ink', 'vec4').w.lessThan(0.99));
-  return mix(positionGeometry, part.xyz, select(tiny.or(blocks), 1, 0));
+  const ink: Node = attribute('ink', 'vec4');
+  const tiny = size.greaterThan(ink.w).and(ink.w.lessThan(0.99));
+  // Leaves go with the wind: the crown of a tree moves as one, and more at its top.
+  const leaf = ink.x.mul(64).round().equal(P.leaves);
+  const beat = ticks(8).mul(air.wind.mul(2).add(1));
+  const bend: Node = sin(beat.add(part.x).add(part.z.mul(0.7))).add(0.6).mul(air.wind).mul(max(positionGeometry.y.sub(0.4), 0)).mul(0.05);
+  const swept = positionGeometry.add(vec3(bend, 0, bend.mul(-0.4)).mul(leaf.toFloat()));
+  return mix(swept, part.xyz, select(tiny.or(blocks), 1, 0));
 })();

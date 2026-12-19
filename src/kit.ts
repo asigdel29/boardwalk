@@ -10,7 +10,7 @@ import { signArea } from './signs';
 export const P = {
   plain: 0, brick: 1, windows: 2, shingle: 3, stripes: 4, darkMarble: 5, lightMarble: 6, cobble: 7, water: 8, planks: 9,
   grass: 10, siding: 11, leaves: 12, checker: 13, ashlar: 14, arcade: 15, frieze: 16, mail: 17, cloth: 18, goods: 19,
-  sign: 20, door: 21, metal: 22, fluted: 23, foam: 24, rock: 25, steel: 26, pane: 27, ermine: 28, dirt: 29,
+  sign: 20, door: 21, metal: 22, fluted: 23, foam: 24, rock: 25, steel: 26, pane: 27, ermine: 28, dirt: 29, lantern: 30,
 } as const;
 
 /** Position or size as [x, y, z] in metres. */
@@ -43,10 +43,15 @@ export type Piece = { level: number; solids: Packed; sphere: [number, number, nu
 /** Number of sides that a round solid needs: thin bars stay coarse. */
 const facets = (sides: number, radius: number): number => Math.min(sides, 5 + Math.ceil(radius * 24));
 
+/** Lamp on the map: place in metres, and the reach of its light. */
+export type Lamp = [x: number, z: number, reach: number];
+
 /** Collects solids and merges them into one geometry with the attributes position, normal, uv and ink. */
 export class Kit {
   /** Places that the builders marked, such as the tops of chimneys, in world coordinates. */
   readonly marks: Vector3[] = [];
+  /** Lamps that light the ground around them, as the place and the reach of the light in metres. */
+  readonly lights: Lamp[] = [];
   private readonly parts: BufferGeometry[] = [];
   private readonly base = new Matrix4();
   private nextId = 1;
@@ -72,6 +77,12 @@ export class Kit {
   /** Stores a point of the current builder in world coordinates. */
   mark(x: number, y: number, z: number): void {
     this.marks.push(new Vector3(x, y, z).applyMatrix4(this.base));
+  }
+
+  /** Adds the light of a lamp at a place of the current builder. */
+  light(x: number, z: number, reach: number): void {
+    const at = new Vector3(x, 0, z).applyMatrix4(this.base);
+    this.lights.push([at.x, at.z, reach]);
   }
 
   /** Box that stands on its position; tone 0 is ink black and 1 is paper white. */

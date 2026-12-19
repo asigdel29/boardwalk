@@ -6,8 +6,10 @@ import type { Order } from './builder.worker';
 import { CHUNK, COLS, DEPTH, TILE, apart, closeBox, toTile } from './city';
 import type { Point } from './city';
 import { LEVELS, unpack } from './kit';
+import type { Lamp } from './kit';
 import { report } from './report';
-import { cityMaterial, view } from './surface';
+import { view } from './shade';
+import { cityMaterial } from './surface';
 
 /** First level that stays in memory for the whole city; lower levels exist only near the player. */
 const COARSE = 2;
@@ -32,6 +34,8 @@ export class City {
   readonly node = new Group();
   /** Tops of chimneys, where smoke rises. */
   readonly chimneys: Vector3[] = [];
+  /** Every lamp that burns at night. */
+  readonly lamps: Lamp[] = [];
   /** Part of the city that is ready, from 0 to 1. */
   ready = 0;
   private readonly tiles: Tile[] = [];
@@ -64,6 +68,7 @@ export class City {
         take: (built) => {
           for (const blocker of built.blockers) this.addBlocker(blocker);
           for (const [cx, cy, cz] of built.chimneys) this.chimneys.push(new Vector3(cx, cy, cz));
+          this.lamps.push(...built.lamps);
           const meshes = this.show(built, true);
           tile.coarse = meshes.filter((m) => m.userData.level >= COARSE);
           tile.fine = meshes.filter((m) => m.userData.level < COARSE);
@@ -157,7 +162,7 @@ export class City {
         worker.terminate();
         job.failed = (job.failed ?? 0) + 1;
         if (job.failed < TRIES) this.jobs.push(job);
-        else job.take({ pieces: [], blockers: [], chimneys: [] });
+        else job.take({ pieces: [], blockers: [], chimneys: [], lamps: [] });
         setTimeout(() => {
           this.idle.push(hire());
           this.work();
