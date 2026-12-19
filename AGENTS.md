@@ -1,6 +1,6 @@
 # Guide for this repository
 
-A 3D city on a chessboard for the browser, in black and white pixels. `README.md` tells how to run it, and `docs/design.md` gives the decisions behind it.
+A 3D city on a chessboard for the browser, in black and white pixels. `README.md` tells how to run it, and the documents in `docs/` give the decisions behind it.
 
 ## Rules
 
