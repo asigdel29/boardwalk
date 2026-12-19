@@ -1,0 +1,125 @@
+// Worlds of the relay: the guests in each of them, their last states, and the snapshots that they get.
+package main
+
+import "sync"
+
+const (
+	// maxGuests is the number of guests in one world; the slot of a guest fits in one byte.
+	maxGuests = 100
+
+	// maxWorlds limits the memory and the traffic of the relay.
+	maxWorlds = 10
+
+	// stateSize is the length of a state: a sequence number, the place, the heading and the pose.
+	// The relay does not read more than the sequence number; src/net.ts has the full layout.
+	stateSize = 10
+
+	// headerSize is the length of the start of a snapshot: the slot of the receiver and the tick.
+	headerSize = 2
+)
+
+// guest is one connected player. The mutex of its world protects its fields, except the channel.
+type guest struct {
+	// state is the last state without its sequence number.
+	state [stateSize - 1]byte
+	// seq is the sequence number of the last state.
+	seq byte
+	// here is true after the first state, when the others can see the guest.
+	here bool
+	// news carries the next snapshot body to the writer of the guest; a slow guest misses some of them.
+	news chan snapshot
+}
+
+// snapshot is the state of a world at one tick. All writers share the body, so nobody may change it.
+type snapshot struct {
+	tick byte
+	body []byte
+}
+
+// packet gives the bytes of the snapshot for the guest in a slot.
+func (s snapshot) packet(slot int) []byte {
+	out := make([]byte, headerSize, headerSize+len(s.body))
+	out[0] = byte(slot)
+	out[1] = s.tick
+	return append(out, s.body...)
+}
+
+// world is a group of guests that see each other.
+type world struct {
+	mu     sync.Mutex
+	guests [maxGuests]*guest
+}
+
+// join gives a free slot to a new guest, or returns false when the world is full.
+func (w *world) join() (*guest, int, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for slot, taken := range w.guests {
+		if taken == nil {
+			g := &guest{news: make(chan snapshot, 1)}
+			w.guests[slot] = g
+			return g, slot, true
+		}
+	}
+	return nil, 0, false
+}
+
+// leave frees the slot of a guest.
+func (w *world) leave(slot int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.guests[slot] = nil
+}
+
+// store keeps the state of a guest; it ignores packets of a wrong length and packets that arrive too late.
+func (w *world) store(g *guest, packet []byte) {
+	if len(packet) != stateSize {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if g.here && int8(packet[0]-g.seq) <= 0 {
+		return
+	}
+	g.seq = packet[0]
+	g.here = true
+	copy(g.state[:], packet[1:])
+}
+
+// broadcast offers the states of all guests to each guest.
+func (w *world) broadcast(tick byte) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	body := make([]byte, 0, maxGuests*stateSize)
+	for slot, g := range w.guests {
+		if g != nil && g.here {
+			body = append(body, byte(slot))
+			body = append(body, g.state[:]...)
+		}
+	}
+	for _, g := range w.guests {
+		if g == nil {
+			continue
+		}
+		select {
+		case g.news <- snapshot{tick, body}:
+		default:
+		}
+	}
+}
+
+// lobby holds all worlds and fills them in order.
+type lobby struct {
+	worlds [maxWorlds]world
+}
+
+// join puts a new guest in the first world with a free slot, or returns false when all worlds are full.
+func (l *lobby) join() (*world, *guest, int, bool) {
+	for i := range l.worlds {
+		w := &l.worlds[i]
+		if g, slot, ok := w.join(); ok {
+			return w, g, slot, true
+		}
+	}
+	return nil, nil, 0, false
+}

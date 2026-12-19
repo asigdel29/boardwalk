@@ -1,0 +1,29 @@
+{
+  "name": "untitled-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A 3D city on a chessboard for the browser, in black and white pixels",
+  "license": "MIT",
+  "author": "Anubhav Sigdel",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5180",
+    "relay": "cd server && go run .",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test src/*.test.ts && cd server && go test ./..."
+  },
+  "dependencies": {
+    "@react-three/fiber": "^10.0.0-alpha.6",
+    "react": "19.3",
+    "react-dom": "19.3",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

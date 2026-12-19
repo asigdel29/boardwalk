@@ -1,0 +1,53 @@
+// Tests of the packets and of the smooth movement of guests.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Guests, decode, encode } from './net.ts';
+import type { Stance } from './net.ts';
+
+const still: Stance = { x: 100, y: 0.2, z: 200, heading: 1, mount: null, swing: false, air: false, nose: 0, lean: 0 };
+
+/** Snapshot as the relay makes it: the stance bytes follow the slot of each player. */
+const snapshot = (self: number, tick: number, players: Record<number, Stance>): Uint8Array =>
+  Uint8Array.from([self, tick, ...Object.entries(players).flatMap(([slot, stance]) => [Number(slot), ...encode(stance, 0).subarray(1)])]);
+
+test('a stance comes back from its bytes', () => {
+  const ride: Stance = { x: -3.21, y: 2.35, z: 399.99, heading: 6.1, mount: 'bike', swing: true, air: true, nose: -0.7, lean: 0.61 };
+  const back = decode(snapshot(9, 1, { 4: ride }))!;
+  assert.equal(back.self, 9);
+  const got = back.stances.get(4)!;
+  for (const key of ['x', 'y', 'z', 'heading', 'nose', 'lean'] as const) assert.ok(Math.abs(got[key] - ride[key]) < 0.03, key);
+  assert.deepEqual([got.mount, got.swing, got.air], ['bike', true, true]);
+});
+
+test('broken packets are refused, and any bytes of the right length are safe', () => {
+  assert.equal(decode(new Uint8Array(0)), null);
+  assert.equal(decode(new Uint8Array(11)), null);
+  const wild = decode(new Uint8Array(12).fill(255))!.stances.get(255)!;
+  assert.equal(wild.mount, null);
+  for (const n of [wild.x, wild.y, wild.z, wild.heading, wild.nose, wild.lean]) assert.ok(Number.isFinite(n) && Math.abs(n) < 700);
+});
+
+test('guests move evenly, also over a lost packet, and late packets change nothing', () => {
+  const guests = new Guests();
+  const speed = 10;
+  const place = (ms: number): Stance => ({ ...still, x: 100 + (ms / 1000) * speed });
+  for (let i = 0; i < 40; i++) if (i % 9 !== 5) guests.take(snapshot(0, (i + 240) & 255, { 0: still, 3: place(i * 50) }), i * 50);
+  guests.take(snapshot(0, (240 + 20) & 255, { 0: still, 3: { ...still, x: 0 } }), 1955);
+  let before = NaN;
+  for (let ms = 1500; ms < 1960; ms += 16) {
+    const [guest, ...rest] = guests.at(ms, 0.016);
+    assert.equal(rest.length, 0, 'the player does not see himself');
+    assert.equal(guest.id, 3);
+    if (before) assert.ok(Math.abs(guest.x - before - speed * 0.016) < 0.05, `step at ${ms}: ${guest.x - before}`);
+    before = guest.x;
+  }
+});
+
+test('a guest that leaves is gone, and silence stops the movement', () => {
+  const guests = new Guests();
+  guests.take(snapshot(0, 1, { 3: still }), 0);
+  guests.take(snapshot(0, 2, { 3: { ...still, x: 101 } }), 50);
+  assert.ok(guests.at(5000, 0.016)[0].x <= 100 + 1 + 5.1);
+  guests.take(snapshot(0, 3, {}), 5050);
+  assert.equal(guests.at(5200, 0.016).length, 0);
+});
