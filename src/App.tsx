@@ -91,12 +91,19 @@ function App({ paper }: { paper: Paper }) {
   const [help, setHelp] = useState(false);
   const [hud, setHud] = useState<Hud>(() => game.hud());
   const [broken, setBroken] = useState(false);
+  const [sound, setSound] = useState(game.feel.sound.on);
   const [given, setGiven] = useState(lastAnswer);
   const stage = useRef<HTMLElement>(null);
   useWindowHeight();
   const won = hud.captured === RIVALS;
   game.iso = iso;
   picture.scale = devicePixelRatio / blockFor(fine ? FINE : CHUNKY);
+
+  /** Switches the sound. */
+  const hear = (on: boolean): void => {
+    game.feel.sound.on = on;
+    setSound(on);
+  };
 
   /** Shows the new answer at once, and keeps it when the server has it. */
   const decide = (next: 'yes' | 'no'): void => {
@@ -116,6 +123,8 @@ function App({ paper }: { paper: Paper }) {
     });
     void paper.opened.then(() => {
       setShut(false);
+      game.open = true;
+      game.feel.sound.wake();
       // A yes from the last visit still counts; the server makes the cookies new.
       if (asks && lastAnswer() === 'yes') answer('yes').catch(report);
     });
@@ -125,6 +134,7 @@ function App({ paper }: { paper: Paper }) {
       if (e.repeat || e.metaKey || e.ctrlKey) return;
       if (e.code === 'KeyI') setIso((on) => !on);
       if (e.code === 'KeyP') setFine((on) => !on);
+      if (e.code === 'KeyM') hear(!game.feel.sound.on);
       if (e.code === 'Escape') setHelp(false);
     };
     window.addEventListener('keydown', press);
@@ -139,7 +149,7 @@ function App({ paper }: { paper: Paper }) {
         <button type="button" aria-pressed={iso} onClick={() => setIso(!iso)}>Isometric</button>
         <button type="button" aria-pressed={!fine} onClick={() => setFine(!fine)}>Big pixels</button>
         <button type="button" aria-pressed={help} onClick={() => setHelp(!help)}>Help</button>
-        <span className="hint">{hud.hint}</span>
+        {hud.hint && <span className="hint">{hud.hint} <i style={{ rotate: `${hud.turn * 22.5}deg` }} /></span>}
         {hud.players > 0 && <span className="players">Players {hud.players}</span>}
         <output aria-label="Captured pawns">{hud.captured}/{RIVALS}</output>
       </nav>
@@ -155,7 +165,9 @@ function App({ paper }: { paper: Paper }) {
         {use && <button type="button" onClick={() => game.use()}>{use} <kbd>E</kbd></button>}
         {hud.chess === null && <button type="button" className="touch" onPointerDown={() => game.strikeOrHop()}>{hud.riding ? 'Jump' : 'Sword'}</button>}
       </div>
-      {asks && !shut && !given && <Question onAnswer={decide} />}
+      {asks && !shut && !given
+        ? <Question onAnswer={decide} />
+        : !shut && hud.lesson && <p className="question" role="status">{hud.lesson}</p>}
       {broken && (
         <dialog open className="alert" aria-labelledby="broken-title">
           <h1 id="broken-title">The picture stopped</h1>
@@ -172,8 +184,9 @@ function App({ paper }: { paper: Paper }) {
             <dt>Shift</dt><dd>run, gallop, wheelie</dd>
             <dt>Space</dt><dd>sword, or jump on a ride</dd>
             <dt>E</dt><dd>ride, get off, play chess</dd>
-            <dt>I, P</dt><dd>isometric view, big pixels</dd>
+            <dt>I, P, M</dt><dd>isometric view, big pixels, sound</dd>
           </dl>
+          <label><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> Sound</label>
           {asks && given && (
             <label><input type="checkbox" checked={given === 'yes'} onChange={(e) => decide(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>
           )}

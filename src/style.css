@@ -35,9 +35,11 @@ button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 .menu button { padding: 0 12px; }
 .menu button:hover, .menu button[aria-pressed='true'] { background: #000; color: #fff; }
 .menu button:focus-visible { outline-offset: -5px; }
-.menu .hint { margin-left: auto; padding: 5px 18px 0 0; }
+.menu .hint { padding: 5px 18px 0 0; }
+.menu .hint i { display: inline-block; width: 14px; height: 18px; margin-left: 4px; background: #000; clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); }
 .menu .players { padding: 5px 18px 0 0; }
 .menu output { padding-top: 5px; }
+.menu button:last-of-type { margin-right: auto; }
 
 .alert {
   position: fixed;
@@ -82,6 +84,7 @@ button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
   line-height: 1.15;
 }
 .question p { margin: 0 0 8px; }
+p.question { width: fit-content; max-width: calc(100vw - 24px); margin: 0; text-align: center; }
 .question details { float: left; padding: 14px 0; }
 .question details[open] { float: none; padding: 0; }
 .question summary { cursor: pointer; }

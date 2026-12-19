@@ -29,6 +29,8 @@ const spot = (square: number): Vector3 => new Vector3(BOARD.x + ((square % 8) - 
 export class Match {
   /** Scene node that holds the figures and the marks. */
   readonly node = new Object3D();
+  /** Hears of each blow that takes a piece. */
+  onHit: (at: Vector3) => void = () => {};
   private position: Position = opening();
   private pieces: Piece[] = [];
   private seen: string[] = [];
@@ -209,7 +211,10 @@ export class Match {
       look(other, striker);
       const before = striker.swing;
       striker.swing += dt / 0.42;
-      if (last && before < 0.55 && striker.swing >= 0.55) other.burst = 0.001;
+      if (last && before < 0.55 && striker.swing >= 0.55) {
+        other.burst = 0.001;
+        this.onHit(other.at);
+      }
       if (striker.swing < 1) return false;
       striker.swing = 0;
       return true;

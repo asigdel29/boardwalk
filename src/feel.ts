@@ -1,0 +1,76 @@
+// What the player feels: for each hit, jump and landing a sound, a vibration, and a short stop, a star or a shake of the picture.
+import { Vector3 } from 'three/webgpu';
+import { Sound } from './sound';
+
+/** Wish of the player for less motion: no star and no shake. */
+export const CALM = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Seconds for which the world stops after a hit, and for which the star shows. */
+const STOP = 0.08;
+const STAR = 0.06;
+
+/** Shortest time in seconds between two stars, so that the picture never flashes more than two times a second. */
+const REST = 0.5;
+
+export class Feel {
+  readonly sound = new Sound();
+  /** Strength of the shake, from 0 to 1. */
+  shake = 0;
+  /** Place of the last hit. */
+  readonly spot = new Vector3();
+  /** Seconds since the last star. */
+  private age = REST;
+  private stop = 0;
+
+  /** True while the star of a hit shows. */
+  get star(): boolean {
+    return this.age < STAR;
+  }
+
+  /** Takes the time of a frame, and returns the time that the world may use of it. */
+  pass(dt: number): number {
+    this.age += dt;
+    this.shake = Math.max(0, this.shake - dt * 1.8);
+    const held = Math.min(this.stop, dt);
+    this.stop -= held;
+    return dt - held;
+  }
+
+  /** A blade or a wheel meets a body. */
+  hit(at: { x: number; y: number; z: number }): void {
+    this.spot.set(at.x, at.y + 1.2, at.z);
+    this.stop = STOP;
+    if (!CALM.matches) {
+      if (this.age > REST) this.age = 0;
+      this.shake = Math.max(this.shake, 0.5);
+    }
+    this.sound.noise(0.22, 0.5, 5000);
+    this.sound.tone(190, 45, 0.25, 0.3);
+    navigator.vibrate?.(40);
+  }
+
+  /** The sword cuts the air. */
+  swing(): void {
+    this.sound.noise(0.1, 0.1, 14000);
+  }
+
+  /** A ride leaves the ground by itself. */
+  hop(): void {
+    this.sound.tone(150, 420, 0.12, 0.12);
+    navigator.vibrate?.(10);
+  }
+
+  /** A ride comes down with a speed in m/s. */
+  land(speed: number): void {
+    const force = Math.min(1, speed / 14);
+    if (!CALM.matches) this.shake = Math.max(this.shake, force * 0.7);
+    this.sound.noise(0.12, force * 0.35, 2500);
+    this.sound.tone(90, 40, 0.16, force * 0.35);
+    navigator.vibrate?.(Math.round(force * 35));
+  }
+
+  /** A foot or a hoof meets the ground. */
+  tread(heavy: boolean): void {
+    this.sound.noise(heavy ? 0.045 : 0.025, heavy ? 0.14 : 0.05, heavy ? 3500 : 7000);
+  }
+}

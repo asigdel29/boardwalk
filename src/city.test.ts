@@ -9,15 +9,20 @@ test('lots cover each tile one time', () => {
 
 test('every street tile can be reached from the spawn point', () => {
   const spawn = centre(34, 31);
+  let streets = 0;
   for (let y = 0; y < DEPTH; y++) {
     for (let x = 0; x < COLS; x++) {
-      if (isStreet(x, y)) assert.ok(findPath(spawn, centre(x, y)), `street ${x},${y} is cut off`);
+      if (!isStreet(x, y)) continue;
+      streets++;
+      assert.ok(findPath(spawn, centre(x, y)), `street ${x},${y} is cut off`);
     }
   }
+  assert.ok(streets > 300, `only ${streets} street tiles`);
 });
 
 test('paths never cross a closed tile', () => {
   const path = findPath(centre(34, 31), centre(6, 45))!;
+  assert.ok(path.length > 2);
   let at = centre(34, 31);
   for (const p of path) {
     for (let t = 0; t <= 1; t += 0.02) {
@@ -42,6 +47,7 @@ test('a walk along a street goes around the ramps', () => {
     const at = (along: number): { x: number; z: number } => ({ x: ramp.x + Math.sin((ramp.turns * Math.PI) / 2) * along, z: ramp.z + Math.cos((ramp.turns * Math.PI) / 2) * along });
     const { x0, x1, z0, z1 } = rampEnd(ramp);
     const path = findPath(at(11), at(-6))!;
+    assert.ok(path.length > 0);
     let from = at(11);
     for (const p of path) {
       for (let t = 0; t <= 1; t += 0.01) {
@@ -58,6 +64,10 @@ test('every ride waits on an open tile that the player can reach', () => {
     assert.ok(isOpen(toTile(s.x), toTile(s.z)), `${s.kind} at ${s.x},${s.z} is on ${codeAt(toTile(s.x), toTile(s.z))}`);
     assert.ok(findPath(centre(34, 31), s), `${s.kind} at ${s.x},${s.z} is cut off`);
   }
+});
+
+test('no check of the lists is empty', () => {
+  assert.ok(RAMPS.length > 1 && STATIONS.length > 3, `${RAMPS.length} ramps and ${STATIONS.length} rides`);
 });
 
 test('ramps stand on streets and rise from the ground', () => {
