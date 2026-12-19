@@ -1,7 +1,9 @@
 // What the player feels: for each hit, jump and landing a sound, a vibration of the phone or the controller, and a short stop, a star or a shake of the picture.
 import { Vector3 } from 'three/webgpu';
+import { Music } from './music';
 import { Pad } from './pad';
 import { Sound } from './sound';
+import { Space } from './space';
 
 /** Wish of the player for less motion: no star and no shake. */
 export const CALM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -15,6 +17,8 @@ const REST = 0.5;
 
 export class Feel {
   readonly sound = new Sound();
+  readonly music = new Music(this.sound);
+  readonly space = new Space(this.sound);
   readonly pad = new Pad();
   /** Strength of the shake, from 0 to 1. */
   shake = 0;

@@ -232,7 +232,7 @@ const HARBOURS = [{ x: 284, z: 264, reach: 22 }, { x: 170, z: 290, reach: 30 }, 
 export class Scenery {
   /** Scene node that holds every prop. */
   readonly node = new Object3D();
-  private readonly train = prop((k) => {
+  readonly train = prop((k) => {
     // Locomotive.
     k.box([6, 0.9, 0], [6.4, 0.4, 2.2], P.metal, 0.03);
     k.round([5.6, 2.3, 0], 0.95, 4.2, 'x', P.metal, 1, 20);
