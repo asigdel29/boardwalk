@@ -7,6 +7,7 @@ import type { Game } from './game';
 import { PIECES, squareOf } from './pieces';
 import { PLAN, drawMark, drawPlan } from './plan';
 import type { Mark } from './plan';
+import { say } from './words';
 
 /** Milliseconds between two drawings of the marks. */
 const BEAT = 200;
@@ -37,19 +38,16 @@ export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
   }, [game]);
   const left = game.rivals.filter(({ burst }) => !burst).length;
   return (
-    <Dialog kind="map" title={`You are on ${squareOf(game.hero)}`} done="Done" onDone={onDone}>
+    <Dialog kind="map" title={say('You are on {0}', squareOf(game.hero))} done={say('Done')} onDone={onDone}>
       <canvas
-        ref={canvas} {...PLAN} role="img" aria-label="Map of the city"
+        ref={canvas} {...PLAN} role="img" aria-label={say('Map of the city')}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           game.goTo({ x: ((e.clientX - box.left) / box.width) * COLS * TILE, z: ((e.clientY - box.top) / box.height) * DEPTH * TILE });
           onDone();
         }}
       />
-      <p>
-        {game.pieces.found.size} of {PIECES.length} lost pieces of White found. {left} of {RIVALS} black pawns left.
-        A diamond is a horse or a bike. Tap the map to walk there.
-      </p>
+      <p>{say('{0} of {1} lost pieces of White found. {2} of {3} black pawns left. A diamond is a horse or a bike. Tap the map to walk there.', game.pieces.found.size, PIECES.length, left, RIVALS)}</p>
     </Dialog>
   );
 }

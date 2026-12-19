@@ -1,4 +1,5 @@
 // The controller: its sticks and buttons in each frame, its names for the buttons, and its motors.
+import { say } from './words.ts';
 
 /** Part of the way of a stick that does nothing, because an old stick does not come back to the middle. */
 const DEAD = 0.15;
@@ -10,10 +11,10 @@ export type Tilt = { x: number; y: number };
 export const PAD = { south: 0, east: 1, west: 2, north: 3, leftBumper: 4, leftTrigger: 6, rightTrigger: 7, back: 8, start: 9, leftStick: 10, up: 12, down: 13, left: 14, right: 15 };
 
 /** Names of the four buttons on the right, from the south button on, for each maker. */
-const NAMES: [RegExp, string[]][] = [
-  [/054c|sony|dualsense|dualshock/i, ['Cross', 'Circle', 'Square', 'Triangle']],
-  [/057e|nintendo|joy-con/i, ['B', 'A', 'Y', 'X']],
-  [/./, ['A', 'B', 'X', 'Y']],
+const NAMES: [RegExp, () => string[]][] = [
+  [/054c|sony|dualsense|dualshock/i, () => [say('Cross'), say('Circle'), say('Square'), say('Triangle')]],
+  [/057e|nintendo|joy-con/i, () => ['B', 'A', 'Y', 'X']],
+  [/./, () => ['A', 'B', 'X', 'Y']],
 ];
 
 /** Takes the dead middle out of a stick. Small moves are finer than large ones. */
@@ -54,7 +55,7 @@ export class Pad {
   /** Name of one of the four buttons on the right. */
   name(button: number): string {
     const id = this.pad?.id ?? '';
-    return NAMES.find(([maker]) => maker.test(id || '-'))![1][button];
+    return NAMES.find(([maker]) => maker.test(id || '-'))![1]()[button];
   }
 
   /** Runs the motors for a time, with a force from 0 to 1. */

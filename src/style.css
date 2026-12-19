@@ -198,11 +198,13 @@ kbd { font: inherit; padding-left: 8px; }
 }
 
 @media (max-width: 520px) {
-  .menu .hint { font-size: 18px; padding: 8px 8px 0 0; }
+  /* In a language with long words, the distance and the arrow stay, and the start of the text goes. */
+  .menu .hint { display: flex; justify-content: flex-end; min-width: 0; overflow: hidden; font-size: 18px; padding: 8px 8px 0 0; }
+  .menu .hint i { flex: none; }
   .menu { padding: 0 4px; }
   /* A phone has no room for the title, the clock and the number of players. */
   .menu strong, .menu .clock, .menu .players { display: none; }
-  .menu button { padding: 0 9px; }
+  .menu button { padding: 0 6px; }
   /* The stick needs the lower edge. */
   .photo { inset: 12px 12px auto auto; }
   .alert dl { display: none; }

@@ -8,6 +8,7 @@ import type { Role } from './figures';
 import { solid } from './kit';
 import { report } from './report';
 import { instances, outline } from './surface';
+import { say } from './words';
 
 /** Role of each piece number; the knights look like the hero. */
 const ROLES: Role[] = ['pawn', 'hero', 'bishop', 'rook', 'queen', 'king'];
@@ -58,11 +59,11 @@ export class Match {
 
   /** Line of text about the game. */
   get status(): string {
-    if (this.result === 'draw') return 'Draw';
-    if (this.result) return `Checkmate. ${this.result === 'white' ? 'White' : 'Black'} wins`;
-    const check = inCheck(this.position) ? 'Check. ' : '';
+    if (this.result === 'draw') return say('Draw');
+    if (this.result) return say(this.result === 'white' ? 'Checkmate. White wins' : 'Checkmate. Black wins');
+    const check = inCheck(this.position) ? `${say('Check.')} ` : '';
     const square = this.cursor < 0 ? '' : `${'ABCDEFGH'[this.cursor % 8]}${8 - (this.cursor >> 3)}. `;
-    return square + check + (this.position.side > 0 ? 'White to move' : 'Black is thinking');
+    return square + check + say(this.position.side > 0 ? 'White to move' : 'Black is thinking');
   }
 
   /** Puts all pieces back. */
