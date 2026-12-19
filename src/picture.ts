@@ -1,8 +1,5 @@
 // The picture of the world: draws the city, the player and everything that moves, and sends it through the ink pass.
-import { useFrame, useThree } from '@react-three/fiber/webgpu';
-import { useEffect, useMemo, useRef } from 'react';
-import { Frustum, Matrix4, Mesh, Sphere, Vector3 } from 'three/webgpu';
-import type { DirectionalLight, PerspectiveCamera } from 'three/webgpu';
+import { AmbientLight, BasicShadowMap, DirectionalLight, Frustum, Matrix4, Mesh, PerspectiveCamera, Scene, Sphere, Vector3, WebGPURenderer } from 'three/webgpu';
 import { Scenery, Traffic } from './actors';
 import { centre, groundHeight, toTile, turnTo } from './city';
 import { Troop } from './figures';
@@ -38,39 +35,35 @@ function markerMesh(): Mesh {
   return mesh;
 }
 
-/** Moves the sun with the player, in whole shadow pixels so that the edges of the shadows stay still. */
-function followSun(sun: DirectionalLight, game: Game): void {
-  const reach = SHADE.street + (SHADE.isometric - SHADE.street) * game.flat;
-  // On the street the area with shadows lies before the camera.
-  const ahead = SHADE.street * 0.55 * (1 - game.flat);
-  const at = new Vector3(Math.sin(game.yaw) * ahead, 0, Math.cos(game.yaw) * ahead).add(game.hero);
-  const lens = sun.shadow.camera;
-  if (lens.right !== reach) {
-    Object.assign(lens, { left: -reach, right: reach, top: reach, bottom: -reach });
-    lens.updateProjectionMatrix();
-  }
-  const right = new Vector3(0, 1, 0).cross(SUN).normalize();
-  const up = SUN.clone().cross(right);
-  const texel = (reach * 2) / SHADOW_SIZE;
-  const snap = (axis: Vector3): Vector3 => axis.clone().multiplyScalar(Math.round(at.dot(axis) / texel) * texel);
-  sun.target.position.copy(snap(right)).add(snap(up)).addScaledVector(SUN, at.dot(SUN));
-  sun.position.copy(sun.target.position).addScaledVector(SUN, 260);
-  sun.target.updateMatrixWorld();
-  sun.shadow.needsUpdate = true;
-}
+/** The canvas and all that it shows. */
+export class Picture {
+  /** Picture pixels for each CSS pixel. */
+  scale = 1;
+  private readonly renderer = new WebGPURenderer();
+  private readonly camera = new PerspectiveCamera(52, 1, 0.2, 1500);
+  private readonly sun = new DirectionalLight(0xffffff, Math.PI * 1.1);
+  private readonly ink: InkPass;
+  private readonly parts;
+  private onHud: (hud: Hud) => void = () => {};
+  /** Size and scale of the canvas, time of the last picture, step of the last shadow, and the last texts. */
+  private shape = '';
+  private last = 0;
+  private beat = 0;
+  private hud = '';
 
-/** Props of the world: the game to draw, and a callback for the texts around the picture. */
-type WorldProps = { game: Game; onHud: (hud: Hud) => void };
+  constructor(private readonly game: Game) {
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = BasicShadowMap;
+    const { shadow } = this.sun;
+    this.sun.castShadow = true;
+    shadow.autoUpdate = false;
+    shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
+    Object.assign(shadow.camera, { near: 20, far: 480 });
+    Object.assign(shadow, { normalBias: 0.12, bias: -0.0006 });
 
-export function World({ game, onHud }: WorldProps) {
-  const renderer = useThree((s) => s.renderer);
-  const scene = useThree((s) => s.scene);
-  const camera = useThree((s) => s.camera) as PerspectiveCamera;
-
-  const parts = useMemo(() => {
     const chosen = instances(solid((k) => outline(k, 3.7, 0.5, 0.12)), 1, false);
     chosen.visible = false;
-    return {
+    const parts = {
       chosen,
       marker: markerMesh(),
       hero: new Troop(1, 'hero', false),
@@ -81,31 +74,69 @@ export function World({ game, onHud }: WorldProps) {
       traffic: new Traffic(),
       scenery: new Scenery(game.city.chimneys),
     };
-  }, [game]);
+    this.parts = parts;
+    const moving = [parts.hero, ...parts.citizens, ...parts.guests, parts.rivals, parts.stable, parts.traffic, parts.scenery];
+    const scene = new Scene().add(new AmbientLight(0xffffff, Math.PI * 0.58), this.sun, chosen, parts.marker);
+    scene.add(...[game.city, game.match, ...moving].map(({ node }) => node));
+    this.ink = new InkPass(this.renderer, scene, this.camera);
+    // Lets a test read positions and find screen points; not in the production build.
+    if (import.meta.env.DEV) Object.assign(window, { game, camera: this.camera, renderer: this.renderer });
+  }
 
-  // Lets a test read positions and find screen points; not in the production build.
-  if (import.meta.env.DEV) Object.assign(window, { game, camera, renderer });
+  /** Puts the canvas in its place in the page and draws from now on; the callback gets the texts around the picture. */
+  start(stage: HTMLElement, onHud: (hud: Hud) => void): void {
+    this.onHud = onHud;
+    const { domElement } = this.renderer;
+    domElement.ariaLabel = 'City on a chessboard';
+    stage.append(domElement);
+    this.game.listen(domElement, this.camera);
+    void this.renderer.setAnimationLoop((now: number) => {
+      this.fit(stage);
+      this.draw(Math.min((now - this.last) / 1000, 0.05));
+      this.last = now;
+    });
+  }
 
-  const sun = useRef<DirectionalLight>(null);
-  const last = useRef({ shadow: 0, hud: '' });
-  const ink = useRef<InkPass | null>(null);
-  useEffect(() => {
-    ink.current = new InkPass(renderer, scene, camera);
-    return () => {
-      ink.current?.dispose();
-      ink.current = null;
-    };
-  }, [renderer, scene, camera]);
+  /** Gives the canvas the size of its place. */
+  private fit({ clientWidth, clientHeight }: HTMLElement): void {
+    const shape = [clientWidth, clientHeight, this.scale].join();
+    if (shape === this.shape) return;
+    this.shape = shape;
+    this.renderer.setPixelRatio(this.scale);
+    this.renderer.setSize(clientWidth, clientHeight);
+    this.camera.aspect = clientWidth / clientHeight;
+  }
 
-  useEffect(() => game.listen(renderer.domElement, camera), [renderer, camera, game]);
+  /** Moves the sun with the player, in whole shadow pixels so that the edges of the shadows stay still. */
+  private followSun(): void {
+    const { game, sun } = this;
+    const reach = SHADE.street + (SHADE.isometric - SHADE.street) * game.flat;
+    // On the street the area with shadows lies before the camera.
+    const ahead = SHADE.street * 0.55 * (1 - game.flat);
+    const at = new Vector3(Math.sin(game.yaw) * ahead, 0, Math.cos(game.yaw) * ahead).add(game.hero);
+    const lens = sun.shadow.camera;
+    if (lens.right !== reach) {
+      Object.assign(lens, { left: -reach, right: reach, top: reach, bottom: -reach });
+      lens.updateProjectionMatrix();
+    }
+    const right = new Vector3(0, 1, 0).cross(SUN).normalize();
+    const up = SUN.clone().cross(right);
+    const texel = (reach * 2) / SHADOW_SIZE;
+    const snap = (axis: Vector3): Vector3 => axis.clone().multiplyScalar(Math.round(at.dot(axis) / texel) * texel);
+    sun.target.position.copy(snap(right)).add(snap(up)).addScaledVector(SUN, at.dot(SUN));
+    sun.position.copy(sun.target.position).addScaledVector(SUN, 260);
+    sun.target.updateMatrixWorld();
+    sun.shadow.needsUpdate = true;
+  }
 
-  useFrame(({ size }, delta) => {
-    const dt = Math.min(delta, 0.05);
+  /** Moves the world by a number of seconds and draws it. */
+  private draw(dt: number): void {
+    const { camera, game, parts } = this;
     const time = performance.now() / 1000;
     inkTime.value = time;
     game.step(dt);
     game.aim(camera, time, dt);
-    ink.current?.aim(game.yaw, game.pitch, camera, size.height * renderer.getPixelRatio(), game.flat, game.hero);
+    this.ink.aim(game.yaw, game.pitch, camera, this.renderer.domElement.height, game.flat, game.hero);
 
     // Moving things are drawn when they are large enough and in the picture, or so near that their shadow can be.
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
@@ -169,41 +200,13 @@ export function World({ game, onHud }: WorldProps) {
 
     // Shadows move in steps too: 30 times a second is enough for a picture of 1988.
     const beat = Math.floor(time * 30);
-    if (sun.current && beat !== last.current.shadow) followSun(sun.current, game);
-    last.current.shadow = beat;
+    if (beat !== this.beat) this.followSun();
+    this.beat = beat;
 
     const hud = game.hud();
     const text = JSON.stringify(hud);
-    if (text !== last.current.hud) onHud(hud);
-    last.current.hud = text;
-  });
-  useFrame(() => ink.current?.render(), { phase: 'render' });
-
-  return (
-    <>
-      <ambientLight intensity={Math.PI * 0.58} />
-      <directionalLight
-        ref={sun}
-        intensity={Math.PI * 1.1}
-        castShadow
-        shadow-autoUpdate={false}
-        shadow-mapSize={[SHADOW_SIZE, SHADOW_SIZE]}
-        shadow-camera-near={20}
-        shadow-camera-far={480}
-        shadow-normalBias={0.12}
-        shadow-bias={-0.0006}
-      />
-      <primitive object={game.city.node} />
-      <primitive object={game.match.node} />
-      <primitive object={parts.chosen} />
-      <primitive object={parts.marker} />
-      <primitive object={parts.hero.node} />
-      {parts.citizens.map((troop, i) => <primitive key={i} object={troop.node} />)}
-      {parts.guests.map((troop, i) => <primitive key={i} object={troop.node} />)}
-      <primitive object={parts.rivals.node} />
-      <primitive object={parts.stable.node} />
-      <primitive object={parts.traffic.node} />
-      <primitive object={parts.scenery.node} />
-    </>
-  );
+    if (text !== this.hud) this.onHud(hud);
+    this.hud = text;
+    this.ink.render();
+  }
 }

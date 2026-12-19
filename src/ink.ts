@@ -58,11 +58,6 @@ export class InkPass {
     this.pipeline.render();
   }
 
-  /** Frees the GPU objects of the final pass. */
-  dispose(): void {
-    this.pipeline.dispose();
-  }
-
   /** Engraved sky: ruled lines that close up with height, and clouds that the lines go around. */
   private sky(at: Node): Node {
     const aspect = screenSize.x.div(screenSize.y);

@@ -36,7 +36,7 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 
 ## Size
 
-- The download is about 0.6 MB with compression. There are no image or model files: the code makes the city.
+- The download is about 0.4 MB with compression. There are no image or model files: the code makes the city.
 - The picture has about 900 rows at most, and whole-number steps make it larger. A 4K screen thus costs about the same as a small screen.
 - Small parts of a building exist only near the player.
 

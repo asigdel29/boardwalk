@@ -214,10 +214,8 @@ export class Game {
     if (iso && t === 1) this.yaw = ISO.yaw;
   }
 
-  /** Connects keys, drags, taps and the wheel; returns the function that disconnects them. */
-  listen(canvas: HTMLElement, camera: PerspectiveCamera): () => void {
-    const stop = new AbortController();
-    const on = { signal: stop.signal };
+  /** Connects keys, drags, taps and the wheel. */
+  listen(canvas: HTMLElement, camera: PerspectiveCamera): void {
     let drag: { id: number; x: number; y: number; moved: number } | null = null;
 
     window.addEventListener('keydown', (e) => {
@@ -228,24 +226,24 @@ export class Game {
       if (!e.repeat && e.code === 'KeyE') this.use();
       this.held.add(e.code);
       if (e.code in KEYS || e.code === 'Space') e.preventDefault();
-    }, on);
+    });
     window.addEventListener('keyup', (e) => {
       // A Mac does not tell which keys went up while Command was down.
       if (e.key === 'Meta') this.held.clear();
       this.held.delete(e.code);
-    }, on);
+    });
     // After a click, the keys belong to the game again; the detail is 0 for a button that a key pressed.
     window.addEventListener('click', (e) => {
       if (e.detail) (e.target as Element).closest('button')?.blur();
-    }, on);
-    window.addEventListener('blur', () => this.held.clear(), on);
+    });
+    window.addEventListener('blur', () => this.held.clear());
 
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', (e) => {
       if (drag) return;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
       canvas.setPointerCapture(e.pointerId);
-    }, on);
+    });
     canvas.addEventListener('pointermove', (e) => {
       if (drag?.id !== e.pointerId) return;
       const dx = e.clientX - drag.x;
@@ -255,8 +253,8 @@ export class Game {
       this.yaw -= dx * 0.005;
       this.pitch = Math.max(-0.12, Math.min(1.2, this.pitch + dy * 0.004));
       this.lastDrag = performance.now() / 1000;
-    }, on);
-    canvas.addEventListener('pointercancel', () => { drag = null; }, on);
+    });
+    canvas.addEventListener('pointercancel', () => { drag = null; });
     canvas.addEventListener('pointerup', (e) => {
       if (drag?.id !== e.pointerId) return;
       const tapped = drag.moved < 6;
@@ -268,12 +266,11 @@ export class Game {
       ray.setFromCamera(at, camera);
       if (this.playing) this.match.tap(ray.ray.origin, ray.ray.direction);
       else if (!this.ride) this.tap(ray.ray.origin, ray.ray.direction, camera.fov);
-    }, on);
+    });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.zoom = Math.max(0.6, Math.min(2.2, this.zoom * Math.exp(e.deltaY * 0.001)));
-    }, { ...on, passive: false });
-    return () => stop.abort();
+    }, { passive: false });
   }
 
   /** Movement orders from the keys and the stick, as right and forward. */

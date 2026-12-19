@@ -3,7 +3,7 @@
 ## Goals
 
 - Keep the look: black and white pixels, dense detail, chess theme.
-- Keep the download below 20 MB. The present size is about 0.6 MB.
+- Keep the download below 20 MB. The present size is about 0.4 MB.
 - Draw the city with 100 players at 60 pictures a second or more, also on a 4K screen.
 - Work with a mouse and keys, and with fingers on a phone.
 
