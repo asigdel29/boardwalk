@@ -1,0 +1,9 @@
+{
+  "name": "slop-vendored",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ast-grep/cli": "0.51.3",
+    "jscpd": "5.4.3"
+  }
+}

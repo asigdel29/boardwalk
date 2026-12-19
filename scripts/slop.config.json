@@ -1,0 +1,32 @@
+{
+  "$comment": [
+    "Settings of the slop gate for this repository. The engine is in scripts/slop/.",
+    "maxDelta is the main gate: how much one change can move each metric. The values are the median human change for each commit in the SlopCodeBench paper.",
+    "Never raise a limit to make a failed build pass. Remove the branches or the duplicate code instead."
+  ],
+  "languages": {
+    "typescript": {
+      "include": [
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        "api/**/*.ts",
+        "checks/**/*.ts",
+        "scripts/*.ts"
+      ],
+      "exclude": [
+        "**/node_modules/**",
+        "**/*.test.ts"
+      ]
+    }
+  },
+  "maxDelta": {
+    "erosion": 0.0053,
+    "verbosity": 0.0022
+  },
+  "hotCallables": true,
+  "thresholds": {
+    "erosion": null,
+    "verbosity": null
+  },
+  "calibratedAtRulePackVersion": 1
+}
