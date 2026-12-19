@@ -18,8 +18,8 @@ type Guest = Stance & { id: number; speed: number; travelled: number; blow: numb
 /** Snapshot of a world: the slot of this player, the tick, and the stance of everybody by slot. */
 export type Snapshot = { self: number; tick: number; stances: Map<number, Stance> };
 
-/** Address of the relay; a build for another host sets VITE_RELAY. */
-const RELAY: string = import.meta.env?.VITE_RELAY ?? 'https://127.0.0.1:4433';
+/** Addresses of the relays with a space between them, for example one for each continent. Only a page in development looks for one on this computer. */
+const RELAYS: string[] = (import.meta.env?.VITE_RELAY ?? (import.meta.env?.DEV ? 'https://127.0.0.1:4433' : '')).split(' ').filter(Boolean);
 
 /** Bytes of one stance: sequence number or slot, x, z, y, heading, flags, nose and lean. server/world.go has the same size. */
 const SIZE = 10;
@@ -38,6 +38,9 @@ const JUMP = 15;
 
 /** Milliseconds before the next try to reach the relay: the first wait, and the longest. */
 const RETRY = [2000, 60000];
+
+/** Milliseconds without news after which the connection counts as dead. */
+const SILENCE = 5000;
 
 /** Milliseconds without news after which the numbers of the packets may have gone around, so that any packet is new. */
 const FORGET = 3000;
@@ -146,6 +149,28 @@ export class Guests {
   }
 }
 
+/** Opens a connection with one relay. */
+async function open(relay: string): Promise<WebTransport> {
+  const options: WebTransportOptions = { congestionControl: 'low-latency' };
+  if (new URL(relay).hostname === '127.0.0.1') {
+    // A relay on this computer has a certificate of its own, which the browser accepts by its hash.
+    const answer = await fetch(`${relay.replace('https:', 'http:')}/hash`);
+    options.serverCertificateHashes = [{ algorithm: 'sha-256', value: await answer.arrayBuffer() }];
+  }
+  const session = new WebTransport(`${relay}/world`, options);
+  session.closed.catch(() => {});
+  await session.ready;
+  return session;
+}
+
+/** Calls all relays at once and keeps the first that answers: it is the nearest one that works. */
+async function nearest(): Promise<WebTransport> {
+  const calls = RELAYS.map(open);
+  const first = await Promise.any(calls);
+  for (const call of calls) call.then((session) => { if (session !== first) session.close(); }, () => {});
+  return first;
+}
+
 /** Connection with the relay, which comes back by itself after a loss. */
 export class Link {
   readonly guests = new Guests();
@@ -157,7 +182,7 @@ export class Link {
   private wait = RETRY[0];
 
   constructor() {
-    if ('WebTransport' in globalThis) void this.connect();
+    if ('WebTransport' in globalThis && RELAYS.length) void this.connect();
   }
 
   /** Sends the stance of this player, if the time for the next packet has come. */
@@ -169,24 +194,22 @@ export class Link {
     if ((this.writer.desiredSize ?? 0) > 0) this.writer.write(encode(stance(), this.sequence++)).catch(() => {});
   }
 
-  /** Opens a session, reads snapshots until its end, and then plans the next try. */
+  /** Reads snapshots from the nearest relay until the end of the connection, and then plans the next try. */
   private async connect(): Promise<void> {
+    let quiet = 0;
+    // A page in the background sends nothing, so the relay would throw it out again and again.
+    if (document.hidden) await new Promise((seen) => { document.addEventListener('visibilitychange', seen, { once: true }); });
     try {
-      const options: WebTransportOptions = { congestionControl: 'low-latency' };
-      if (['localhost', '127.0.0.1'].includes(new URL(RELAY).hostname)) {
-        // A relay on this computer has a certificate of its own, which the browser accepts by its hash.
-        const answer = await fetch(`${RELAY.replace('https:', 'http:')}/hash`);
-        options.serverCertificateHashes = [{ algorithm: 'sha-256', value: await answer.arrayBuffer() }];
-      }
-      const session = new WebTransport(`${RELAY}/world`, options);
-      session.closed.catch(() => {});
-      await session.ready;
+      const session = await nearest();
       // Safari has only the newer name of the two.
       const { datagrams } = session as unknown as { datagrams: { writable: WritableStream; createWritable?: () => WritableStream } };
       this.writer = (datagrams.createWritable?.() ?? datagrams.writable).getWriter();
       const reader = (session.datagrams.readable as ReadableStream<Uint8Array>).getReader();
       for (;;) {
+        // A relay that stops without a word must not hold the player for ever.
+        quiet = setTimeout(() => session.close(), SILENCE);
         const { value: packet, done } = await reader.read();
+        clearTimeout(quiet);
         if (done) break;
         this.live = true;
         this.wait = RETRY[0];
@@ -195,6 +218,7 @@ export class Link {
     } catch {
       // No relay: the player is alone in the city.
     }
+    clearTimeout(quiet);
     this.writer = null;
     this.live = false;
     this.guests.clear();

@@ -1,4 +1,6 @@
-// Entry point: the canvas with large picture pixels, and a menu bar, dialogs and touch controls in the style of the period.
+// The page of the game: the canvas with large picture pixels, and a menu bar, dialogs and touch controls in the style of the period.
+import { inject } from '@vercel/analytics';
+import { injectSpeedInsights } from '@vercel/speed-insights';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -7,14 +9,16 @@ import { City } from './cityMesh';
 import { Game, RIVALS, START } from './game';
 import type { Hud } from './game';
 import { Match } from './match';
-import { Paper } from './Paper';
+import { FINE, blockFor } from './paper';
+import type { Paper } from './paper';
 import { Picture } from './picture';
+import { report } from './report';
 import { drawSigns } from './signs';
 import { view } from './surface';
-import './style.css';
+import { answer, asks, lastAnswer, noted } from './visitor';
 
-/** Rows of the picture at each pixel size; the window height is divided by a whole number to get near them. */
-const ROWS = { chunky: 450, fine: 900 };
+/** Rows of the picture with big pixels. */
+const CHUNKY = 450;
 
 /** Names of the things in reach, as the button shows them. */
 const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess' };
@@ -62,21 +66,60 @@ function Stick() {
   );
 }
 
-function App() {
+/** Question about cookies. Both answers are equally easy to give. */
+function Question({ onAnswer }: { onAnswer: (given: 'yes' | 'no') => void }) {
+  return (
+    <section className="question" aria-label="Cookies">
+      <p>May this city remember you with a cookie and record your visit?</p>
+      <details>
+        <summary>Details</summary>
+        <p>
+          A yes sets a cookie with a random number for half a year. PostHog then gets your clicks, your moves in the game and a small film of the picture.
+          With a no, the site only counts visits, loading times and errors, without cookies. You can change your answer in Help.
+        </p>
+      </details>
+      <button type="button" onClick={() => onAnswer('no')}>No</button>
+      <button type="button" onClick={() => onAnswer('yes')}>Yes</button>
+    </section>
+  );
+}
+
+function App({ paper }: { paper: Paper }) {
   const [iso, setIso] = useState(false);
   const [fine, setFine] = useState(true);
   const [shut, setShut] = useState(true);
   const [help, setHelp] = useState(false);
   const [hud, setHud] = useState<Hud>(() => game.hud());
+  const [broken, setBroken] = useState(false);
+  const [given, setGiven] = useState(lastAnswer);
   const stage = useRef<HTMLElement>(null);
-  const height = useWindowHeight() * devicePixelRatio;
-  // A whole number of device pixels for each picture pixel keeps the dither clean.
-  const block = Math.max(1, Math.round(height / (fine ? ROWS.fine : ROWS.chunky)));
+  useWindowHeight();
   const won = hud.captured === RIVALS;
   game.iso = iso;
-  picture.scale = devicePixelRatio / block;
+  picture.scale = devicePixelRatio / blockFor(fine ? FINE : CHUNKY);
 
-  useEffect(() => picture.start(stage.current!, setHud), []);
+  /** Shows the new answer at once, and keeps it when the server has it. */
+  const decide = (next: 'yes' | 'no'): void => {
+    setGiven(next);
+    answer(next).catch(report);
+  };
+
+  useEffect(() => {
+    picture.start(stage.current!, (next) => {
+      paper.ready = next.ready;
+      noted(next);
+      setHud(next);
+    }, (reason) => {
+      report(reason);
+      paper.fail();
+      setBroken(true);
+    });
+    void paper.opened.then(() => {
+      setShut(false);
+      // A yes from the last visit still counts; the server makes the cookies new.
+      if (asks && lastAnswer() === 'yes') answer('yes').catch(report);
+    });
+  }, []);
   useEffect(() => {
     const press = (e: KeyboardEvent): void => {
       if (e.repeat || e.metaKey || e.ctrlKey) return;
@@ -112,7 +155,14 @@ function App() {
         {use && <button type="button" onClick={() => game.use()}>{use} <kbd>E</kbd></button>}
         {hud.chess === null && <button type="button" className="touch" onPointerDown={() => game.strikeOrHop()}>{hud.riding ? 'Jump' : 'Sword'}</button>}
       </div>
-      {shut && <Paper key={height} ready={hud.ready} pixel={block / devicePixelRatio} onOpen={() => setShut(false)} />}
+      {asks && !shut && !given && <Question onAnswer={decide} />}
+      {broken && (
+        <dialog open className="alert" aria-labelledby="broken-title">
+          <h1 id="broken-title">The picture stopped</h1>
+          <p>The graphics processor of this device is not available to the page.</p>
+          <button type="button" autoFocus onClick={() => location.reload()}>Try again</button>
+        </dialog>
+      )}
       {help && (
         <dialog open className="alert" aria-labelledby="help-title">
           <h1 id="help-title">White to move</h1>
@@ -124,6 +174,9 @@ function App() {
             <dt>E</dt><dd>ride, get off, play chess</dd>
             <dt>I, P</dt><dd>isometric view, big pixels</dd>
           </dl>
+          {asks && given && (
+            <label><input type="checkbox" checked={given === 'yes'} onChange={(e) => decide(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>
+          )}
           <button type="button" autoFocus onClick={() => setHelp(false)}>Play</button>
         </dialog>
       )}
@@ -141,4 +194,14 @@ function App() {
 // Fingers mean a phone or a tablet: it draws less of the small detail.
 if (matchMedia('(pointer: coarse)').matches) view.thrift.value = 1.6;
 
-createRoot(document.getElementById('root')!).render(<App />);
+/** Shows the game behind the paper. */
+export function start(paper: Paper): void {
+  createRoot(document.getElementById('root')!).render(<App paper={paper} />);
+  // Vercel counts visits and measures loading times without cookies. The numbers wait until the page is there.
+  if (!import.meta.env.VERCEL_ENV || (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
+  const names = import.meta.env.VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG;
+  void paper.opened.then(() => {
+    inject({}, names);
+    injectSpeedInsights({}, names);
+  });
+}

@@ -6,6 +6,7 @@ import type { Order } from './builder.worker';
 import { CHUNK, COLS, DEPTH, TILE, apart, closeBox, toTile } from './city';
 import type { Point } from './city';
 import { LEVELS, unpack } from './kit';
+import { report } from './report';
 import { cityMaterial, view } from './surface';
 
 /** First level that stays in memory for the whole city; lower levels exist only near the player. */
@@ -151,7 +152,7 @@ export class City {
         this.work();
       };
       worker.onerror = (e) => {
-        console.error(`A city chunk failed: ${e.message}`);
+        report(new Error(`A city chunk failed: ${e.message}`));
         // A worker without its script never answers, so a new one takes its place after a moment.
         worker.terminate();
         job.failed = (job.failed ?? 0) + 1;

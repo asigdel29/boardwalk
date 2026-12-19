@@ -66,6 +66,27 @@ func TestLobby(t *testing.T) {
 	}
 }
 
+// TestAdmit checks that one address cannot take all places, and that its places come back.
+func TestAdmit(t *testing.T) {
+	l := &lobby{limit: 3}
+	home, other := network("[2001:db8:1:2::9]:50000"), network("203.0.113.7:50000")
+	if home != network("[2001:db8:1:2:ffff::1]:60000") || home == other {
+		t.Fatalf("networks %v and %v", home, other)
+	}
+	for range l.limit {
+		if !l.admit(home) {
+			t.Fatal("a guest below the limit was refused")
+		}
+	}
+	if l.admit(home) || !l.admit(other) {
+		t.Fatal("the limit must hold for one address and not for the others")
+	}
+	l.release(home)
+	if !l.admit(home) {
+		t.Fatal("a place did not come back")
+	}
+}
+
 // TestIsTrusted checks which web origins may connect.
 func TestIsTrusted(t *testing.T) {
 	for origin, want := range map[string]bool{
@@ -89,7 +110,7 @@ func TestFullWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rooms := &lobby{}
+	rooms := &lobby{limit: maxGuests}
 	go rooms.run()
 	server := newServer(rooms, certificate, func(r *http.Request) bool { return isTrusted(r.Header.Get("Origin"), "") })
 	go server.Serve(socket)

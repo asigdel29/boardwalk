@@ -12,9 +12,11 @@ import (
 	"crypto/x509"
 	"flag"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"time"
 
 	"github.com/quic-go/quic-go"
@@ -40,6 +42,7 @@ func main() {
 	certFile := flag.String("cert", "", "certificate file for a public address; without it, the relay makes one for this computer")
 	keyFile := flag.String("key", "", "key file of the certificate")
 	flag.Parse()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
 	certificate, err := newCertificate()
 	if *certFile != "" {
@@ -49,7 +52,7 @@ func main() {
 		log.Fatalf("certificate: %v", err)
 	}
 	trusted := func(r *http.Request) bool { return isTrusted(r.Header.Get("Origin"), *origin) }
-	rooms := &lobby{}
+	rooms := &lobby{limit: maxFromAddress}
 	go rooms.run()
 
 	server := newServer(rooms, certificate, trusted)
@@ -89,18 +92,31 @@ func (l *lobby) run() {
 
 // serve connects one guest with a world until the guest leaves or stays silent.
 func (l *lobby) serve(server *webtransport.Server, w http.ResponseWriter, r *http.Request) {
+	from := network(r.RemoteAddr)
+	if !l.admit(from) {
+		slog.Warn("guest refused", "reason", "too many from one address")
+		http.Error(w, "too many guests from this address", http.StatusTooManyRequests)
+		return
+	}
+	defer l.release(from)
 	home, g, slot, ok := l.join()
 	if !ok {
+		slog.Warn("guest refused", "reason", "all worlds are full")
 		http.Error(w, "all worlds are full", http.StatusServiceUnavailable)
 		return
 	}
 	defer home.leave(slot)
 	session, err := server.Upgrade(w, r)
 	if err != nil {
+		slog.Warn("guest refused", "reason", err.Error())
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	defer session.CloseWithError(0, "")
+	// The log has no addresses, so it has no personal data.
+	came := time.Now()
+	slog.Info("guest came", "slot", slot)
+	defer func() { slog.Info("guest left", "slot", slot, "seconds", int(time.Since(came).Seconds())) }()
 	go write(session, g, slot)
 	for {
 		ctx, cancel := context.WithTimeout(session.Context(), silence)

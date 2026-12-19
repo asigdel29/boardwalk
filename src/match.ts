@@ -6,6 +6,7 @@ import { BOARD, turnTo } from './city';
 import { Troop } from './figures';
 import type { Role } from './figures';
 import { solid } from './kit';
+import { report } from './report';
 import { instances, outline } from './surface';
 
 /** Role of each piece number; the knights look like the hero. */
@@ -137,6 +138,14 @@ export class Match {
       this.opponent.onmessage = ({ data }: MessageEvent<Move | null>) => {
         this.thinking = false;
         if (data) this.make(data);
+      };
+      // Without its opponent the game goes on with any move that the rules allow.
+      this.opponent.onerror = (e) => {
+        report(new Error(`The chess opponent failed: ${e.message}`));
+        this.opponent?.terminate();
+        this.opponent = null;
+        this.thinking = false;
+        this.make(legalMoves(this.position)[0]);
       };
     }
     this.opponent.postMessage({ position: this.position, seen: this.seen });

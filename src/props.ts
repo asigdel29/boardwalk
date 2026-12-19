@@ -1,4 +1,5 @@
 // Parts that many buildings and streets share: chess pieces, plants, joinery, columns and street furniture.
+import { HORSE } from './horse';
 import { Kit, P } from './kit';
 import type { Corner, Triple } from './kit';
 import type { Lot } from './city';
@@ -27,12 +28,6 @@ const PIECE: Record<PieceKind, Corner[]> = {
   queen: [[0.46, 3.2], [0.95, 3.4], [1, 3.54], [0.6, 3.68], [0.7, 3.82], [0.52, 3.98], [0.7, 4.6], [1.1, 5.3], [0.95, 5.3], [0.6, 5.1], [0.3, 5.46], [0.34, 5.7], [0, 5.95]],
   king: [[0.5, 3.4], [1, 3.6], [1.05, 3.76], [0.62, 3.92], [0.74, 4.06], [0.55, 4.2], [0.72, 4.8], [1.02, 5.36], [0.96, 5.5], [0.4, 5.74], [0.2, 5.9], [0, 5.92]],
 };
-
-/** Side view of the horse head, with the muzzle to the right. */
-export const HORSE: Corner[] = [
-  [-1, 1.7], [0.95, 1.7], [0.95, 2.05], [0.62, 2.5], [0.42, 2.95], [0.52, 3.2], [0.85, 3.12], [1.2, 2.86], [1.52, 2.84], [1.72, 3.02],
-  [1.7, 3.36], [1.42, 3.78], [1.18, 4.2], [0.94, 4.62], [0.78, 5.3], [0.46, 4.96], [0.22, 5.12], [-0.3, 4.86], [-0.78, 4.3], [-1.08, 3.5], [-1.16, 2.6],
-];
 
 /** Makes a builder whose solids disappear as a whole when they stand between the camera and the hero. */
 const loose = <A extends unknown[]>(build: (k: Kit, ...rest: A) => void) => (k: Kit, ...rest: A): void => k.loosely(() => build(k, ...rest));

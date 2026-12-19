@@ -1,8 +1,8 @@
 // The loading screen: a printed page that covers the city, and that the player tears open.
-import { useEffect, useRef } from 'react';
-import type { PointerEvent } from 'react';
-import { HORSE } from './props';
+// It needs no library, so that it hangs while the city is still on its way.
+import { HORSE } from './horse';
 import { Sheet } from './sheet';
+import { typeface } from './typeface';
 
 /** Size of a paper cell in CSS pixels, for a window of any size about this many cells wide. */
 const CELLS = 34;
@@ -180,80 +180,116 @@ class PaperView {
   }
 }
 
-/** Props of the page: the part of the city that is ready, the CSS size of a picture pixel, and a callback for the end. */
-type PaperProps = { ready: number; pixel: number; onOpen: () => void };
+/** Number of device pixels in one picture pixel, for a window with about so many rows. A whole number keeps the dither clean. */
+export const blockFor = (rows: number): number => Math.max(1, Math.round((innerHeight * devicePixelRatio) / rows));
 
-export function Paper({ ready, pixel, onOpen }: PaperProps) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const view = useRef<PaperView | null>(null);
-  const state = useRef({ ready, onOpen, moving: false, falling: 0 });
-  Object.assign(state.current, { ready, onOpen });
-  const done = ready === 1;
+/** Rows of the fine picture, which the paper also has. */
+export const FINE = 900;
 
-  useEffect(() => {
-    const target = canvas.current!;
-    target.width = Math.round(innerWidth / pixel);
-    target.height = Math.round(innerHeight / pixel);
-    const gl = target.getContext('webgl2', { antialias: false });
-    if (!gl) return undefined;
-    const paper = new PaperView(innerWidth, innerHeight, target, gl);
-    view.current = paper;
-    paper.print(state.current.ready);
-    let frame = 0;
-    let last = performance.now();
-    const loop = (now: number): void => {
-      frame = requestAnimationFrame(loop);
-      const dt = (now - last) / 1000;
-      last = now;
-      const { current } = state;
-      if (!current.moving) return;
-      paper.sheet.advance(dt);
-      paper.draw();
-      if (current.falling) current.falling += dt;
-      if (current.falling > 3 || (current.falling && paper.sheet.gone)) current.onOpen();
+/** The page in front of the city, with a button for those who do not tear it. */
+export class Paper {
+  /** Ends when the page is gone. */
+  readonly opened: Promise<void>;
+  private readonly box = document.createElement('div');
+  private readonly button = document.createElement('button');
+  private view: PaperView | null = null;
+  private part = 0;
+  private moving = false;
+  /** Seconds since the start of the fall; 0 while the page hangs. */
+  private falling = 0;
+  private finish = (): void => {};
+
+  constructor() {
+    this.opened = new Promise((done) => { this.finish = done; });
+    this.box.className = 'paper';
+    this.box.role = 'dialog';
+    this.box.ariaLabel = 'Untitled, a city on a chessboard';
+    this.button.type = 'button';
+    this.button.onclick = () => { if (this.part === 1) this.open(); };
+    this.box.append(this.button);
+    document.body.append(this.box);
+    this.ready = 0;
+    this.button.focus();
+    void typeface.then(() => {
+      this.hang();
+      window.addEventListener('resize', this.hang);
+      requestAnimationFrame(this.loop);
+    });
+  }
+
+  /** Part of the city that is ready, from 0 to 1; the page opens at 1. */
+  set ready(part: number) {
+    const squares = Math.floor(part * 16);
+    const news = squares !== Math.floor(this.part * 16);
+    this.part = part;
+    this.button.ariaDisabled = String(part < 1);
+    this.button.textContent = part < 1 ? `${Math.floor(part * 100)}%` : 'Open';
+    if (news) this.view?.print(part);
+  }
+
+  /** Tells that the city cannot come, with a button for the next try. */
+  fail(): void {
+    this.button.textContent = 'The city did not load. Try again';
+    this.button.ariaDisabled = 'false';
+    this.button.onclick = () => location.reload();
+  }
+
+  /** Hangs a new sheet of the size of the window. */
+  private readonly hang = (): void => {
+    if (this.falling) return;
+    this.box.querySelector('canvas')?.remove();
+    const canvas = document.createElement('canvas');
+    const pixel = blockFor(FINE) / devicePixelRatio;
+    canvas.width = Math.round(innerWidth / pixel);
+    canvas.height = Math.round(innerHeight / pixel);
+    canvas.ariaHidden = 'true';
+    this.box.prepend(canvas);
+    const gl = canvas.getContext('webgl2', { antialias: false });
+    this.view = gl && new PaperView(innerWidth, innerHeight, canvas, gl);
+    this.view?.print(this.part);
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      this.moving = true;
+      this.view?.sheet.grab(e.pointerId, e.clientX, e.clientY);
     };
-    frame = requestAnimationFrame(loop);
-    return () => {
-      cancelAnimationFrame(frame);
-      view.current = null;
+    canvas.onpointermove = (e) => this.view?.sheet.move(e.pointerId, e.clientX, e.clientY);
+    canvas.onpointerup = (e) => {
+      this.view?.sheet.release(e.pointerId);
+      if (this.part === 1 && this.view?.open) this.open();
     };
-  }, [pixel]);
-
-  const squares = Math.floor(ready * 16);
-  useEffect(() => view.current?.print(state.current.ready), [squares]);
+    canvas.onpointercancel = canvas.onpointerup;
+  };
 
   /** Lets the whole page fall. */
-  const open = (): void => {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!view.current || calm) {
-      onOpen();
+  private open(): void {
+    if (!this.view || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.remove();
       return;
     }
-    Object.assign(state.current, { moving: true, falling: state.current.falling || 0.001 });
-    view.current.sheet.drop();
+    this.moving = true;
+    this.falling ||= 0.001;
+    this.view.sheet.drop();
+  }
+
+  private last = performance.now();
+
+  /** Moves the sheet from the first touch to the end of the fall. */
+  private readonly loop = (now: number): void => {
+    if (!this.box.isConnected) return;
+    requestAnimationFrame(this.loop);
+    const dt = (now - this.last) / 1000;
+    this.last = now;
+    if (!this.moving || !this.view) return;
+    this.view.sheet.advance(dt);
+    this.view.draw();
+    if (this.falling) this.falling += dt;
+    if (this.falling > 3 || (this.falling && this.view.sheet.gone)) this.remove();
   };
-  const down = (e: PointerEvent<HTMLCanvasElement>): void => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    state.current.moving = true;
-    view.current?.sheet.grab(e.pointerId, e.clientX, e.clientY);
-  };
-  const up = (e: PointerEvent<HTMLCanvasElement>): void => {
-    view.current?.sheet.release(e.pointerId);
-    if (done && view.current?.open) open();
-  };
-  return (
-    <div className="paper" role="dialog" aria-label="Untitled, a city on a chessboard">
-      <canvas
-        ref={canvas}
-        aria-hidden="true"
-        onPointerDown={down}
-        onPointerMove={(e) => view.current?.sheet.move(e.pointerId, e.clientX, e.clientY)}
-        onPointerUp={up}
-        onPointerCancel={up}
-      />
-      <button type="button" autoFocus aria-disabled={!done} onClick={() => done && open()}>
-        {done ? 'Open' : `${Math.floor(ready * 100)}%`}
-      </button>
-    </div>
-  );
+
+  /** Takes the page away. */
+  private remove(): void {
+    window.removeEventListener('resize', this.hang);
+    this.box.remove();
+    this.finish();
+  }
 }
