@@ -33,15 +33,17 @@ export class Sound {
     this.out?.gain.setTargetAtTime(wanted ? LOUD : 0, this.context!.currentTime, 0.02);
   }
 
-  /** Opens the sound output; a browser allows this only after the player touched the page. */
+  /** Opens the sound output, one time. */
   wake(): void {
-    this.context ??= new AudioContext({ latencyHint: 'interactive' });
-    this.out = this.context.createGain();
-    this.out.gain.value = this.wanted ? LOUD : 0;
-    this.out.connect(this.context.destination);
-    void this.context.resume();
+    const context = new AudioContext({ latencyHint: 'interactive' });
+    this.context = context;
+    this.out = new GainNode(context, { gain: this.wanted ? LOUD : 0 });
+    this.out.connect(context.destination);
+    // Safari lets the sound run only from a touch or a key, and stops it again for a call or another app.
+    const resume = (): void => void (context.state !== 'running' && context.resume().catch(() => {}));
+    for (const type of ['touchend', 'click', 'keydown']) addEventListener(type, resume);
     // A page in the background is silent.
-    document.addEventListener('visibilitychange', () => void (document.hidden ? this.context?.suspend() : this.context?.resume()));
+    document.addEventListener('visibilitychange', () => (document.hidden ? void context.suspend() : resume()));
   }
 
   /** Square wave that slides from one frequency to another. */

@@ -119,6 +119,7 @@ function App({ paper }: { paper: Paper }) {
     }, (reason) => {
       report(reason);
       paper.fail();
+      game.feel.sound.engine(null);
       setBroken(true);
     });
     void paper.opened.then(() => {
