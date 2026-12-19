@@ -55,7 +55,7 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 | `src/chess.ts`, `src/match.ts` | Rules and opponent, and the figures on the giant board |
 | `src/net.ts`, `server/` | Other players, and the relay that connects them |
 | `src/sheet.ts`, `src/Paper.tsx` | The paper that tears |
-| `src/World.tsx`, `src/main.tsx` | Scene, menu and dialogs |
+| `src/picture.ts`, `src/main.tsx` | Scene, menu and dialogs |
 
 ## Relay
 
