@@ -121,8 +121,9 @@ export class Sky {
     this.cover = this.air.snow;
   }
 
-  /** Moves the sky by a number of seconds. */
-  step(dt: number): void {
+  /** Moves the sky by a number of seconds. Without `changes`, the weather is always clear. */
+  step(dt: number, changes = true): void {
+    if (!changes) [this.now, this.wish, this.left] = ['clear', null, FIRST];
     if (this.runs) this.hour = (this.hour + dt / HOUR) % 24;
     this.left -= dt;
     if (this.left < 0) this.change();

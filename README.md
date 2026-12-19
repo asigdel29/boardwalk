@@ -41,7 +41,7 @@ Other players are in the same city. Nobody needs an account. The game also works
 - Stay for the evening. A day has 12 minutes, with rain, storm, snow and fog. The lamps and the windows shine at night.
 - Set the hour and the weather, if you do not want to wait.
 - Find the 16 lost pieces of White. Some of them are in the air, and only a jump gets them.
-- Open the map to see pawns, rides, players and lost pieces. Tap the map to walk there.
+- Open the map to see pawns, rides, players and lost pieces. Tap the map to walk there. The map can also show where players spend their time.
 - Stop the city in the photo mode, move a free camera, and save a postcard.
 - Change to the isometric view of the full city.
 - Hear each thing from its place: cars, the train, steps, birds, crickets and thunder. Four old pieces of music play quietly, one for each moment.
@@ -65,6 +65,7 @@ flowchart LR
     WORLD["/api/world: relay"]
     CONSENT["/api/consent: cookie"]
     ERROR["/api/error: error log"]
+    FLAGS["/api/flags: switches"]
     ROAD["/pawn: road to PostHog"]
   end
   POSTHOG["PostHog"]
@@ -77,6 +78,7 @@ flowchart LR
   LINK <-->|WebSocket| WORLD
   Browser -->|answer about cookies| CONSENT
   Browser -->|errors| ERROR
+  FLAGS -->|parts that are off| Browser
   Browser -->|visit, only after a yes| ROAD
   ROAD --> POSTHOG
   ERROR --> POSTHOG
@@ -157,6 +159,7 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 | Setting | Location | Content |
 | --- | --- | --- |
 | `VITE_POSTHOG_KEY` | Environment variable in Vercel | Key of a PostHog project in the United States. Without it, the site records no visits and asks no question. |
+| `EDGE_CONFIG` | Environment variable in Vercel, set by the store | Address of the store with the switches. `docs/deploy.md` tells how to turn a part of the game off without a release. |
 | `CROWD`, `TOGETHER` | `api/world.ts` | Most guests in one world, and most guests from one address. |
 | `LIMIT` | `checks/size.ts` | Most bytes of the built site. |
 | Headers, cache, rewrites | `vercel.json` | The security policy of the site and the road to PostHog. |
@@ -169,7 +172,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 
 | Command | Content |
 | --- | --- |
-| `npm test` | Map, sky, keys, controller, lost pieces, music, places of sounds, languages, rides, chess, paper, network, relay and site functions. |
+| `npm test` | Map, sky, keys, controller, lost pieces, music, places of sounds, languages, switches, time on tiles, rides, chess, paper, network, relay and site functions. |
 | `npm run build` | Types of all files, and the production files. |
 | `sh scripts/gate.sh` | All tests, the size limit, the code quality numbers and the factory declaration. |
 | `sh scripts/gate.sh origin/main` | The same, and the comparison with the base. CI does the same for each pull request. |
@@ -179,7 +182,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 ~~~text
 untitled-game/
   src/           The page: city, picture, game, chess, network, paper
-  api/           Functions on Vercel: relay, cookie, error log
+  api/           Functions on Vercel: relay, cookie, error log, switches
   public/        Icon
   docs/          Design documents, deploy procedures, correction ledger
   factory/       Declaration of the software factory, and its guides
@@ -194,6 +197,7 @@ untitled-game/
 - The page asks before it records a visit. Before a yes, it gets no code of PostHog and sends nothing to it.
 - The site has one cookie with the name `visitor`. It does not exist before an answer. It stays for half a year, and the player can change the answer in Options.
 - After a yes, the cookie has a random number. PostHog gets this number, so that it can connect the visits of one person. A later version of the site can use it to remember its visitors.
+- After a yes, PostHog also gets the seconds that the player spent on each tile, and the places of clicks on the page.
 - After a no, the cookie has only the word `no`.
 - The relay knows a page by a random number, which the page forgets when it closes. The relay uses the address of a visitor only to count the guests from one address, and keeps it only during the connection.
 - The browser keeps the choices about sound, music and language, the changed keys and the lost pieces that the player has found. The site does not send them.

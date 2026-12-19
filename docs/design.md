@@ -34,6 +34,8 @@ This document gives the goals, the decisions and the limits. `picture.md`, `soun
 
 ### System
 
+- **A switch turns a part off without a release.** Each large part has one, and everything is on without an answer from the server. The page asks one time, behind the paper.
+- **The heat stays small.** The page counts seconds on tiles of 8 m, not a path. The map shows only the players that this page has seen.
 - **The game goes on without its parts.** It works without a relay, without PostHog and without the chess thread. If the graphics processor stops, the page shows a message.
 - **All code comes from the site.** The security policy allows no other source of scripts. The recorder of PostHog is thus part of the build, in a file that loads only after a yes.
 - **A check is better than a rule in a text.** `scripts/gate.sh` runs all checks, and CI runs the same script.

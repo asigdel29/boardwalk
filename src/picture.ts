@@ -4,6 +4,7 @@ import { Scenery, Traffic } from './actors';
 import { centre, groundHeight, toTile, turnTo } from './city';
 import type { Mount } from './city';
 import { CALM } from './feel';
+import { on } from './flags';
 import { Troop } from './figures';
 import type { Role } from './figures';
 import { RIVALS } from './game';
@@ -216,7 +217,7 @@ export class Picture {
     const { feel: { music, sound, space }, hero, pieces, sky, city } = game;
     if (!sound.on) return;
     const walks = (key: string, walkers: { at: Vector3 }[]): Thing[] => walkers.map(({ at }, i) => ({ key: key + i, kind: 'feet', at }));
-    const things: Thing[] = game.photo ? [] : [
+    const things: Thing[] = game.photo || !on('space') ? [] : [
       { key: 'train', kind: 'train', at: scenery.train.position },
       ...traffic.cars.map(({ at }, i): Thing => ({ key: `car${i}`, kind: 'car', at })),
       ...game.link.guests.seen.map((at): Thing => ({ key: `guest${at.id}${at.mount}`, kind: GUEST_SOUND[at.mount ?? 'feet'], at })),
@@ -224,7 +225,7 @@ export class Picture {
       ...walks('pawn', game.rivals.filter(({ burst }) => !burst).map(({ walker }) => walker)),
     ];
     const ear = new Vector3(hero.x, hero.y + 1.7, hero.z);
-    const lost = PIECES.filter((_, i) => !game.photo && !pieces.found.has(i));
+    const lost = PIECES.filter((_, i) => on('pieces') && !game.photo && !pieces.found.has(i));
     space.step(dt, ear, game.yaw, things, lost, sky, (from, way, limit) => city.castRay(new Vector3(from.x, from.y, from.z), new Vector3(way.x, way.y, way.z), limit));
     const walk = night ? 'night' : 'day';
     music.step(game.playing ? 'chess' : game.ride ? 'ride' : walk, dt);
@@ -277,6 +278,7 @@ export class Picture {
     });
     parts.traffic.step(dt, game.hero, camera.position, sees);
     parts.scenery.step(time, camera.position);
+    parts.treasure.node.visible = on('pieces');
     parts.treasure.step(time, game.pieces.found, sees);
     game.match.step(dt, time, game.playing, sees);
 
