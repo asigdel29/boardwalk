@@ -2,17 +2,17 @@
 import { useFrame, useThree } from '@react-three/fiber/webgpu';
 import { useEffect, useMemo, useRef } from 'react';
 import { Frustum, Matrix4, Mesh, Sphere, Vector3 } from 'three/webgpu';
-import type { DirectionalLight, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
-import { Scenery, Traffic, turnTo } from './actors';
-import { centre, groundHeight, toTile } from './city';
+import type { DirectionalLight, PerspectiveCamera } from 'three/webgpu';
+import { Scenery, Traffic } from './actors';
+import { centre, groundHeight, toTile, turnTo } from './city';
 import { Troop } from './figures';
 import type { Role } from './figures';
 import { RIVALS } from './game';
 import type { Game, Hud } from './game';
 import { InkPass } from './ink';
-import { Kit, P } from './kit';
+import { P, solid } from './kit';
 import { Stable } from './mounts';
-import { inkMaterial, inkTime, view } from './surface';
+import { inkMaterial, inkTime, instances, outline, view } from './surface';
 
 /** Roles of the people on the streets. */
 const CROWD: Role[] = ['pawn', 'queen', 'bishop', 'rook', 'king'];
@@ -25,25 +25,15 @@ const SUN = new Vector3(90, 170, 118).normalize();
 const SHADE = { street: 80, isometric: 150 };
 const SHADOW_SIZE = 2048;
 
-/** Frame that flashes on the chosen square. */
-function selectionGeometry() {
-  const k = new Kit();
-  for (const s of [-1, 1]) {
-    k.box([s * 3.7, 0, 0], [0.5, 0.12, 7.9], P.checker, 1);
-    k.box([0, 0, s * 3.7], [7.9, 0.12, 0.5], P.checker, 1);
-  }
-  return k.merge();
-}
-
 /** Arrow that shows where the knight is in the isometric view; it draws through buildings. */
 function markerMesh(): Mesh {
-  const k = new Kit();
-  k.reshape((a) => a.tube([0, 0, 0], 0, 1.5, 3, P.plain, 0.02, 4), (g) => g.rotateX(Math.PI));
-  k.box([0, 0, 0], [0.9, 2.2, 0.9], P.plain, 0.02);
   const material = inkMaterial.clone();
   material.colorNode = inkMaterial.colorNode;
   material.depthTest = false;
-  const mesh = new Mesh(k.merge(), material);
+  const mesh = new Mesh(solid((k) => {
+    k.reshape((a) => a.tube([0, 0, 0], 0, 1.5, 3, P.plain, 0.02, 4), (g) => g.rotateX(Math.PI));
+    k.box([0, 0, 0], [0.9, 2.2, 0.9], P.plain, 0.02);
+  }), material);
   mesh.renderOrder = 1;
   return mesh;
 }
@@ -73,12 +63,12 @@ function followSun(sun: DirectionalLight, game: Game): void {
 type WorldProps = { game: Game; onHud: (hud: Hud) => void };
 
 export function World({ game, onHud }: WorldProps) {
-  const renderer = useThree((s) => s.renderer) as unknown as WebGPURenderer;
-  const scene = useThree((s) => s.scene) as unknown as Scene;
-  const camera = useThree((s) => s.camera) as unknown as PerspectiveCamera;
+  const renderer = useThree((s) => s.renderer);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
 
   const parts = useMemo(() => {
-    const chosen = new Mesh(selectionGeometry(), inkMaterial);
+    const chosen = instances(solid((k) => outline(k, 3.7, 0.5, 0.12)), 1, false);
     chosen.visible = false;
     return {
       chosen,

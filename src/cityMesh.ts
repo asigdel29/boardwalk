@@ -3,7 +3,7 @@ import { Group, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import type { BufferAttribute } from 'three/webgpu';
 import type { Blocker, Built } from './buildings';
 import type { Order } from './builder.worker';
-import { CHUNK, COLS, DEPTH, TILE, closeBox, toTile } from './city';
+import { CHUNK, COLS, DEPTH, TILE, apart, closeBox, toTile } from './city';
 import type { Point } from './city';
 import { LEVELS, unpack } from './kit';
 import { cityMaterial, view } from './surface';
@@ -49,7 +49,7 @@ export class City {
         this.tiles.push({ x, y, middle, coarse: [], fine: [], details: 'none' });
       }
     }
-    const far = (t: Tile): number => Math.hypot(t.middle.x - start.x, t.middle.z - start.z);
+    const far = (t: Tile): number => apart(t.middle, start);
     this.tiles.sort((a, b) => far(a) - far(b));
     const total = this.tiles.length + 1;
     const tick = (): void => { this.ready = ++this.done / total; };
@@ -95,10 +95,10 @@ export class City {
   }
 
   /** Boxes that touch a square of tiles around a point. */
-  near(p: Point, tiles = 1): Blocker[] {
+  near(p: Point): Blocker[] {
     const found = new Set<Blocker>();
-    for (let y = toTile(p.z) - tiles; y <= toTile(p.z) + tiles; y++) {
-      for (let x = toTile(p.x) - tiles; x <= toTile(p.x) + tiles; x++) {
+    for (let y = toTile(p.z) - 1; y <= toTile(p.z) + 1; y++) {
+      for (let x = toTile(p.x) - 1; x <= toTile(p.x) + 1; x++) {
         for (const blocker of this.grid.get(y * COLS + x) ?? []) found.add(blocker);
       }
     }
@@ -117,13 +117,11 @@ export class City {
         if (seen.size) break;
         continue;
       }
-      let nearest = limit;
       for (const b of this.near({ x: from.x + way.x * t, z: from.z + way.z * t })) {
         if (seen.has(b)) continue;
         seen.add(b);
-        nearest = Math.min(nearest, meet(from, way, b, limit));
+        limit = Math.min(limit, meet(from, way, b, limit));
       }
-      if (nearest < limit) limit = nearest;
     }
     return limit;
   }
@@ -178,7 +176,8 @@ export class City {
       mesh.castShadow = shadows;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
-      mesh.onAfterRender = () => release(mesh);
+      // The shadow pass does not need the patterns, so only the picture has sent all of the geometry to the GPU.
+      mesh.onAfterRender = (_renderer, _scene, _camera, _geometry, material) => { if (material === cityMaterial) release(mesh); };
       this.node.add(mesh);
       return mesh;
     });
@@ -213,9 +212,8 @@ function release(mesh: Mesh): void {
   mesh.onAfterRender = () => {};
   const { index, attributes } = mesh.geometry;
   for (const attribute of [index!, ...Object.values(attributes)]) {
-    const { array } = attribute as BufferAttribute;
     // The empty array keeps its type, which the renderer still asks for.
-    (attribute as BufferAttribute).array = new (array.constructor as Float32ArrayConstructor)(0);
+    (attribute as BufferAttribute).array = attribute.array.slice(0, 0);
   }
 }
 

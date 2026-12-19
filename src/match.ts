@@ -1,13 +1,12 @@
 // The game of chess on the giant board: figures that walk to their squares and fight for them, as on the Macintosh in 1988.
-import { InstancedMesh, Matrix4, Object3D, Vector3 } from 'three/webgpu';
-import { turnTo } from './actors';
+import { Matrix4, Object3D, Vector3 } from 'three/webgpu';
 import { KING, QUEEN, inCheck, keyOf, legalMoves, opening, play, resultOf } from './chess';
 import type { Move, Position, Result } from './chess';
-import { BOARD } from './city';
+import { BOARD, turnTo } from './city';
 import { Troop } from './figures';
 import type { Role } from './figures';
-import { Kit, P } from './kit';
-import { inkMaterial } from './surface';
+import { solid } from './kit';
+import { instances, outline } from './surface';
 
 /** Role of each piece number; the knights look like the hero. */
 const ROLES: Role[] = ['pawn', 'hero', 'bishop', 'rook', 'queen', 'king'];
@@ -38,7 +37,7 @@ export class Match {
   private thinking = false;
   private opponent: Worker | null = null;
   private readonly troops = new Map<number, Troop>();
-  private readonly marks: InstancedMesh;
+  private readonly marks = instances(solid((k) => outline(k, BOARD.square / 2 - 0.16, 0.24, 0.07)), 32, false);
 
   constructor() {
     ROLES.forEach((role, i) => {
@@ -48,21 +47,8 @@ export class Match {
         this.node.add(troop.node);
       }
     });
-    const k = new Kit();
-    const reach = BOARD.square / 2 - 0.16;
-    for (const s of [-1, 1]) {
-      k.box([s * reach, 0, 0], [0.24, 0.07, reach * 2 + 0.24], P.checker, 1);
-      k.box([0, 0, s * reach], [reach * 2 + 0.24, 0.07, 0.24], P.checker, 1);
-    }
-    this.marks = new InstancedMesh(k.merge(), inkMaterial, 32);
-    this.marks.frustumCulled = false;
     this.node.add(this.marks);
     this.reset();
-  }
-
-  /** True when the game has a result. */
-  get over(): boolean {
-    return this.result !== null;
   }
 
   /** Line of text about the game. */
@@ -200,14 +186,7 @@ export class Match {
       piece.stride += PACE * dt * 1.5;
       if (done < 1) return false;
       piece.stride = 0;
-      this.acts.splice(1, 0, this.face(piece));
-      return true;
-    };
-  }
-
-  /** Turns a piece to the other side of the board, if nothing else waits for it. */
-  private face(piece: Piece): Act {
-    return () => {
+      // Only the last move of a turn ends with a look at the other side.
       if (this.acts.length <= 2) piece.heading = piece.side > 0 ? Math.PI : 0;
       return true;
     };

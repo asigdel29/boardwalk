@@ -15,17 +15,14 @@ const STEP = 1 / 90;
 /** Largest number of tears in one step, so that a hard pull opens a line and not a cloud of scraps. */
 const HASTE = 14;
 
-/** Pairs of corners of a cell that keep their distance: four edges and two diagonals. Corners go around the cell. */
-const BARS = [[0, 1], [3, 2], [0, 3], [1, 2], [0, 2], [1, 3]];
+/** Pairs of corners of a cell that keep their distance in cells: four edges and two diagonals. Corners go around the cell. */
+const BARS = [[0, 1, 1], [3, 2, 1], [0, 3, 1], [1, 2, 1], [0, 2, Math.SQRT2], [1, 3, Math.SQRT2]];
 
 /** Rectangle of paper made of square cells. Lengths are in pixels, y goes down and z comes toward the viewer. */
 export class Sheet {
-  /** Size of the window and of one cell. */
-  private readonly width: number;
+  /** Height of the window and size of one cell. */
   private readonly height: number;
-  private readonly cell: number;
-  readonly columns: number;
-  readonly rows: number;
+  readonly cell: number;
   /** Place and earlier place of each point as x, y, z, with room for the points that tears add. */
   readonly place: Float32Array;
   private readonly before: Float32Array;
@@ -45,31 +42,30 @@ export class Sheet {
   private spare = 0;
 
   constructor(width: number, height: number, cell: number) {
-    this.width = width;
     this.height = height;
     this.cell = cell;
-    this.columns = Math.ceil(width / cell) + 2;
-    this.rows = Math.ceil(height / cell) + 2;
+    const columns = Math.ceil(width / cell) + 2;
+    const rows = Math.ceil(height / cell) + 2;
     // In the worst case no two cells share a point.
-    const room = this.columns * this.rows * 4;
+    const room = columns * rows * 4;
     this.place = new Float32Array(room * 3);
     this.before = new Float32Array(room * 3);
     this.print = new Float32Array(room * 2);
     this.pins = new Uint8Array(room);
-    this.cells = new Uint32Array(this.columns * this.rows * 4);
-    for (let j = 0; j <= this.rows; j++) {
-      for (let i = 0; i <= this.columns; i++) {
+    this.cells = new Uint32Array(columns * rows * 4);
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= columns; i++) {
         // The sheet is one cell larger than the window on each side.
-        const x = (i - this.columns / 2) * cell + width / 2;
+        const x = (i - columns / 2) * cell + width / 2;
         const y = (j - 1) * cell;
         this.addPoint(x, y, 0, x / width, y / height, j === 0);
       }
     }
-    for (let j = 0; j < this.rows; j++) {
-      for (let i = 0; i < this.columns; i++) {
-        const a = j * (this.columns + 1) + i;
-        const c = j * this.columns + i;
-        [a, a + 1, a + this.columns + 2, a + this.columns + 1].forEach((point, corner) => {
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < columns; i++) {
+        const a = j * (columns + 1) + i;
+        const c = j * columns + i;
+        [a, a + 1, a + columns + 2, a + columns + 1].forEach((point, corner) => {
           this.cells[c * 4 + corner] = point;
           this.owners[point].push(c);
         });
@@ -130,7 +126,7 @@ export class Sheet {
     for (let round = 0; round < ROUNDS; round++) {
       this.hold();
       // The order from the top to the bottom lets the pins carry the whole sheet in one round.
-      for (let c = 0; c < this.cells.length; c += 4) for (const [a, b] of BARS) this.pull(this.cells[c + a], this.cells[c + b]);
+      for (let c = 0; c < this.cells.length; c += 4) for (const [a, b, rest] of BARS) this.pull(this.cells[c + a], this.cells[c + b], rest * this.cell);
     }
     this.hold();
     let left = HASTE;
@@ -156,9 +152,8 @@ export class Sheet {
   }
 
   /** Brings two points of one cell back to their distance on flat paper. */
-  private pull(a: number, b: number): void {
-    const { place: p, pins, print } = this;
-    const rest = Math.hypot((print[b * 2] - print[a * 2]) * this.width, (print[b * 2 + 1] - print[a * 2 + 1]) * this.height);
+  private pull(a: number, b: number, rest: number): void {
+    const { place: p, pins } = this;
     const length = this.distance(a, b) || 1;
     // Paper resists a pull and folds easily.
     const error = ((length - rest) / length) * (length > rest ? 1 : 0.25);

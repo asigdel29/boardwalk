@@ -34,6 +34,9 @@ export const HORSE: Corner[] = [
   [1.7, 3.36], [1.42, 3.78], [1.18, 4.2], [0.94, 4.62], [0.78, 5.3], [0.46, 4.96], [0.22, 5.12], [-0.3, 4.86], [-0.78, 4.3], [-1.08, 3.5], [-1.16, 2.6],
 ];
 
+/** Makes a builder whose solids disappear as a whole when they stand between the camera and the hero. */
+const loose = <A extends unknown[]>(build: (k: Kit, ...rest: A) => void) => (k: Kit, ...rest: A): void => k.loosely(() => build(k, ...rest));
+
 /** Giant chess piece; black pieces use dark marble. */
 export function chessPiece(k: Kit, kind: PieceKind, at: Triple, scale: number, black: boolean): void {
   const skin = black ? P.darkMarble : P.lightMarble;
@@ -50,22 +53,22 @@ export function chessPiece(k: Kit, kind: PieceKind, at: Triple, scale: number, b
   if (kind === 'knight') {
     k.plate(at, HORSE.map(([x, y]): Corner => [x * scale, y * scale]), 1 * scale, skin, tone, 0.16 * scale);
     for (const s of [-1, 1]) {
-      k.ball(put(0.72, 4.16, s * 0.48), 0.13 * scale, P.plain, accent, 1, undefined, 8);
-      k.ball(put(1.5, 3.2, s * 0.46), 0.07 * scale, P.plain, accent, 1, undefined, 6);
+      k.ball(put(0.72, 4.16, s * 0.48), 0.13 * scale, P.plain, accent, 1, 8);
+      k.ball(put(1.5, 3.2, s * 0.46), 0.07 * scale, P.plain, accent, 1, 6);
       k.beam(put(0.5, 3.2, s * 0.5), put(0.96, 4.56, s * 0.5), 0.05 * scale, P.plain, accent);
       k.beam(put(1, 3.05, s * 0.5), put(1.36, 3.82, s * 0.5), 0.05 * scale, P.plain, accent);
     }
     // Mane: a comb of plates down the neck.
     for (let i = 0; i < 7; i++) {
       const t = i / 6;
-      k.ball(put(-0.28 - t * 0.9 + t * t * 0.22, 4.9 - t * 2.3, 0), (0.34 - t * 0.04) * scale, skin, tone, 1.2, undefined, 8);
+      k.ball(put(-0.28 - t * 0.9 + t * t * 0.22, 4.9 - t * 2.3, 0), (0.34 - t * 0.04) * scale, skin, tone, 1.2, 8);
     }
   }
   if (kind === 'bishop') k.beam(put(0.1, 4.3, 0.74), put(0.5, 4.9, 0.42), 0.07 * scale, P.plain, accent);
   if (kind === 'queen') {
     for (let i = 0; i < 9; i++) {
       const a = (i * Math.PI * 2) / 9;
-      k.ball(put(Math.sin(a) * 1.02, 5.4, Math.cos(a) * 1.02), 0.17 * scale, skin, tone, 1, undefined, 8);
+      k.ball(put(Math.sin(a) * 1.02, 5.4, Math.cos(a) * 1.02), 0.17 * scale, skin, tone, 1, 8);
     }
   }
   if (kind === 'king') {
@@ -90,7 +93,7 @@ function broadleaf(k: Kit, x: number, z: number, size: number, seed: number): vo
     const a = i * 2.4 + seed * 6;
     const out = Math.sqrt(1 - lift * lift) * 0.95;
     const r = 0.62 + ((i * 0.37 + seed) % 1) * 0.28;
-    k.ball([x + Math.sin(a) * out * size, y(2.75 + lift * 0.85), z + Math.cos(a) * out * size], r * size, P.leaves, 1, 0.95, undefined, 9);
+    k.ball([x + Math.sin(a) * out * size, y(2.75 + lift * 0.85), z + Math.cos(a) * out * size], r * size, P.leaves, 1, 0.95, 9);
   }
 }
 
@@ -112,40 +115,30 @@ function fir(k: Kit, x: number, z: number, size: number): void {
 }
 
 /** Tree of a kind that follows from its size, so that callers pass one number. */
-export function tree(k: Kit, x: number, z: number, size: number): void {
-  k.loosely(() => drawTree(k, x, z, size));
-}
-
-/** Solids of `tree`. */
-function drawTree(k: Kit, x: number, z: number, size: number): void {
+export const tree = loose((k, x: number, z: number, size: number) => {
   const pick = (size * 37.7) % 1;
   if (pick < 0.28) return fir(k, x, z, size);
   if (pick < 0.42) {
     // Cypress.
     k.tube([x, 0, z], 0.1 * size, 0.14 * size, 0.6 * size, P.plain, 0.02, 6);
     k.turned([x, 0.45 * size, z], [[0, 0], [0.5 * size, 0.4 * size], [0.62 * size, 1.1 * size], [0.45 * size, 2.4 * size], [0, 3.9 * size]], P.leaves, 1, 10);
-    return undefined;
+    return;
   }
-  return broadleaf(k, x, z, size, pick);
-}
+  broadleaf(k, x, z, size, pick);
+});
 
 /** Clipped hedge plant in the form of a pawn. */
-export function topiary(k: Kit, x: number, z: number, size: number): void {
-  k.loosely(() => drawTopiary(k, x, z, size));
-}
-
-/** Solids of `topiary`. */
-function drawTopiary(k: Kit, x: number, z: number, size: number): void {
+export const topiary = loose((k, x: number, z: number, size: number) => {
   k.box([x, 0, z], [0.9 * size, 0.5 * size, 0.9 * size], P.planks, 1);
   const shape: Corner[] = [[0.42, 0.5], [0.4, 0.75], [0.2, 1.3], [0.36, 1.4], [0.2, 1.52], [0.36, 1.75], [0.34, 2], [0, 2.2]];
   k.turned([x, 0, z], shape.map(([r, y]): Corner => [r * size, y * size]), P.leaves, 1, 12);
-}
+});
 
 /** Round bush of three clumps. */
 export function bush(k: Kit, x: number, z: number, size: number): void {
-  k.ball([x, 0.34 * size, z], 0.46 * size, P.leaves, 1, 0.9, undefined, 9);
-  k.ball([x + 0.36 * size, 0.26 * size, z + 0.12 * size], 0.34 * size, P.leaves, 1, 0.9, undefined, 8);
-  k.ball([x - 0.34 * size, 0.24 * size, z + 0.14 * size], 0.32 * size, P.leaves, 1, 0.9, undefined, 8);
+  k.ball([x, 0.34 * size, z], 0.46 * size, P.leaves, 1, 0.9, 9);
+  k.ball([x + 0.36 * size, 0.26 * size, z + 0.12 * size], 0.34 * size, P.leaves, 1, 0.9, 8);
+  k.ball([x - 0.34 * size, 0.24 * size, z + 0.14 * size], 0.32 * size, P.leaves, 1, 0.9, 8);
 }
 
 /** Bed of flowers in a low frame. */
@@ -158,7 +151,7 @@ export function flowers(k: Kit, x: number, z: number, w: number, d: number): voi
       const at: Triple = [x - w / 2 + ((i + 0.5) * w) / across, 0.14, z - d / 2 + ((j + 0.5) * d) / deep];
       const height = 0.2 + ((i * 7 + j * 5) % 4) * 0.06;
       k.beam(at, [at[0], at[1] + height, at[2]], 0.02, P.plain, 1, 4);
-      k.ball([at[0], at[1] + height, at[2]], 0.1, P.plain, (i + j) % 3 ? 1 : 0.5, 0.8, undefined, 6);
+      k.ball([at[0], at[1] + height, at[2]], 0.1, P.plain, (i + j) % 3 ? 1 : 0.5, 0.8, 6);
     }
   }
 }
@@ -177,7 +170,7 @@ export function win(k: Kit, x: number, y: number, z: number, w: number, h: numbe
   if (trim.shutters) for (const s of [-1, 1]) k.box([x + s * (w / 2 + 0.3), y - 0.08, z + 0.02], [0.34, h + 0.16, 0.1], P.siding, 0.6);
   if (trim.flowers) {
     k.box([x, y - 0.4, z + 0.28], [w + 0.2, 0.24, 0.26], P.planks, 1);
-    for (let i = 0; i < 4; i++) k.ball([x - w / 2 + ((i + 0.5) * w) / 4, y - 0.1, z + 0.3], 0.15, P.leaves, 1, 1, undefined, 7);
+    for (let i = 0; i < 4; i++) k.ball([x - w / 2 + ((i + 0.5) * w) / 4, y - 0.1, z + 0.3], 0.15, P.leaves, 1, 1, 7);
   }
 }
 
@@ -196,7 +189,7 @@ export function door(k: Kit, x: number, y: number, z: number, w: number, h: numb
   k.box([x, y, z], [w + 0.44, h + 0.24, 0.12]);
   k.box([x, y, z + 0.06], [w, h, 0.1], P.door, 0.02);
   k.box([x, y, z + 0.1], [0.04, h, 0.06]);
-  for (const s of [-1, 1]) k.ball([x + s * 0.12, y + h * 0.46, z + 0.15], 0.05, P.plain, 1, 1, undefined, 6);
+  for (const s of [-1, 1]) k.ball([x + s * 0.12, y + h * 0.46, z + 0.15], 0.05, P.plain, 1, 1, 6);
   k.box([x, y + h + 0.24, z + 0.1], [w + 0.8, 0.16, 0.36]);
   k.box([x, 0, z + 0.4], [w + 0.6, Math.max(0.12, y), 0.7], P.ashlar, 1);
   if (!lamps) return;
@@ -234,9 +227,9 @@ export function pediment(k: Kit, y: number, z: number, span: number, height: num
   const front = z + depth / 2;
   for (const s of [-1, 1]) k.beam([s * span * 0.5, y + 0.1, front], [0, y + height + 0.05, front], 0.16);
   k.ring([0, y + height * 0.4, front - 0.2], height * 0.24, 0.07, 'z');
-  k.ball([0, y + height * 0.4, front - 0.2], height * 0.12, P.plain, 0.02, 1, undefined, 8);
-  for (const s of [-1, 1]) for (const i of [0.36, 0.56]) k.ball([s * span * i * 0.5, y + height * 0.2, front - 0.2], height * 0.12, P.plain, 1, 1.2, undefined, 8);
-  for (const s of [-1, 0, 1]) k.ball([s * span * 0.49, y + (s ? 0.35 : height + 0.35), front - 0.1], 0.26, P.plain, 1, 1.3, undefined, 8);
+  k.ball([0, y + height * 0.4, front - 0.2], height * 0.12, P.plain, 0.02, 1, 8);
+  for (const s of [-1, 1]) for (const i of [0.36, 0.56]) k.ball([s * span * i * 0.5, y + height * 0.2, front - 0.2], height * 0.12, P.plain, 1, 1.2, 8);
+  for (const s of [-1, 0, 1]) k.ball([s * span * 0.49, y + (s ? 0.35 : height + 0.35), front - 0.1], 0.26, P.plain, 1, 1.3, 8);
 }
 
 /** Stone rail on turned posts, along x from the middle. */
@@ -258,17 +251,12 @@ export function railing(k: Kit, x: number, y: number, z: number, length: number,
 }
 
 /** Street lamp with a lantern; big lamps have two. */
-export function lamp(k: Kit, x: number, z: number, twin = false): void {
-  k.loosely(() => drawLamp(k, x, z, twin));
-}
-
-/** Solids of `lamp`. */
-function drawLamp(k: Kit, x: number, z: number, twin: boolean): void {
+export const lamp = loose((k, x: number, z: number, twin = false) => {
   k.turned([x, 0, z], [[0.3, 0], [0.3, 0.14], [0.2, 0.2], [0.22, 0.5], [0.1, 0.66], [0.07, 2], [0.12, 2.06], [0.06, 2.14], [0.05, 3.9], [0, 3.95]], P.plain, 0.02, 8);
   const lantern = (lx: number, y: number): void => {
     k.tube([lx, y, z], 0.24, 0.15, 0.5, P.plain, 1, 4);
     k.tube([lx, y + 0.5, z], 0.05, 0.36, 0.26, P.plain, 0.02, 4);
-    k.ball([lx, y + 0.82, z], 0.07, P.plain, 0.02, 1, undefined, 6);
+    k.ball([lx, y + 0.82, z], 0.07, P.plain, 0.02, 1, 6);
     k.box([lx, y - 0.08, z], [0.26, 0.08, 0.26], P.plain, 0.02);
   };
   if (!twin) return lantern(x, 3.95);
@@ -276,29 +264,18 @@ function drawLamp(k: Kit, x: number, z: number, twin: boolean): void {
     k.beam([x, 3.2, z], [x + s * 0.7, 3.6, z], 0.045, P.plain, 0.02);
     lantern(x + s * 0.7, 3.66);
   }
-  k.ball([x, 4.02, z], 0.12, P.plain, 0.02, 1, undefined, 8);
-  return undefined;
-}
+  k.ball([x, 4.02, z], 0.12, P.plain, 0.02, 1, 8);
+});
 
 /** Flag on a pole, with a wave in the cloth. */
-export function flag(k: Kit, x: number, y: number, z: number, height: number): void {
-  k.loosely(() => drawFlag(k, x, y, z, height));
-}
-
-/** Solids of `flag`. */
-function drawFlag(k: Kit, x: number, y: number, z: number, height: number): void {
+export const flag = loose((k, x: number, y: number, z: number, height: number) => {
   k.tube([x, y, z], 0.05, 0.08, height, P.plain, 0.02, 6);
-  k.ball([x, y + height + 0.08, z], 0.13, P.plain, 1, 1, undefined, 8);
+  k.ball([x, y + height + 0.08, z], 0.13, P.plain, 1, 1, 8);
   for (let i = 0; i < 4; i++) k.box([x + 0.28 + i * 0.5, y + height - 1.15 + Math.sin(i * 1.3) * 0.08, z], [0.5, 1, 0.06], P.checker, 1, 900);
-}
+});
 
 /** Long cloth that hangs from a bar on a wall that faces +z, with a piece of heraldry. */
-export function banner(k: Kit, x: number, top: number, z: number, w: number, length: number, black: boolean): void {
-  k.loosely(() => drawBanner(k, x, top, z, w, length, black));
-}
-
-/** Solids of `banner`. */
-function drawBanner(k: Kit, x: number, top: number, z: number, w: number, length: number, black: boolean): void {
+export const banner = loose((k, x: number, top: number, z: number, w: number, length: number, black: boolean) => {
   const tone = black ? 0.02 : 1;
   const mark = black ? 1 : 0.02;
   const r = w / 2;
@@ -307,7 +284,7 @@ function drawBanner(k: Kit, x: number, top: number, z: number, w: number, length
   k.plate([x, top - length, z + 0.15], [[-r * 0.82, 0.38 * w], [0, 0.12 * w], [r * 0.82, 0.38 * w], [r * 0.82, length * 0.97], [-r * 0.82, length * 0.97]], 0.05, P.cloth, tone);
   const middle = top - length * 0.45;
   k.plate([x, middle, z + 0.2], [[-0.2 * w, -0.24 * w], [0.2 * w, -0.24 * w], [0.12 * w, 0.02 * w], [0.22 * w, 0.2 * w], [0, 0.42 * w], [-0.22 * w, 0.2 * w], [-0.12 * w, 0.02 * w]], 0.06, P.plain, mark);
-}
+});
 
 /** Wooden barrel with hoops. */
 export function barrel(k: Kit, x: number, z: number, size = 1): void {
@@ -324,7 +301,7 @@ export function crate(k: Kit, x: number, y: number, z: number, size: number, ful
   }
   k.beam([x - size * 0.4, y + size * 0.1, z + size * 0.53], [x + size * 0.4, y + size * 0.7, z + size * 0.53], 0.04);
   if (!full) return;
-  for (const [dx, dz] of [[-0.25, -0.25], [0.25, -0.2], [-0.2, 0.25], [0.25, 0.25], [0, 0]]) k.ball([x + dx * size, y + size * 0.84, z + dz * size], size * 0.17, P.plain, 1, 1, undefined, 8);
+  for (const [dx, dz] of [[-0.25, -0.25], [0.25, -0.2], [-0.2, 0.25], [0.25, 0.25], [0, 0]]) k.ball([x + dx * size, y + size * 0.84, z + dz * size], size * 0.17, P.plain, 1, 1, 8);
 }
 
 /** Park bench that faces +z. */
@@ -351,27 +328,17 @@ export function postbox(k: Kit, x: number, z: number): void {
 }
 
 /** Traffic light whose lamps look to +z. */
-export function trafficLight(k: Kit, x: number, z: number): void {
-  k.loosely(() => drawTrafficLight(k, x, z));
-}
-
-/** Solids of `trafficLight`. */
-function drawTrafficLight(k: Kit, x: number, z: number): void {
+export const trafficLight = loose((k, x: number, z: number) => {
   k.tube([x, 0, z], 0.07, 0.11, 3.2, P.stripes, 1, 8);
   k.box([x, 2.6, z + 0.14], [0.46, 1.3, 0.3], P.plain, 0.02);
   for (const i of [0, 1, 2]) {
     k.round([x, 2.82 + i * 0.4, z + 0.31], 0.13, 0.06, 'z', P.plain, i === 1 ? 0.5 : 1, 10);
     k.box([x, 2.95 + i * 0.4, z + 0.38], [0.32, 0.05, 0.2], P.plain, 0.02);
   }
-}
+});
 
 /** Cafe table with a striped umbrella and two stools. */
-export function cafeTable(k: Kit, x: number, z: number): void {
-  k.loosely(() => drawCafeTable(k, x, z));
-}
-
-/** Solids of `cafeTable`. */
-function drawCafeTable(k: Kit, x: number, z: number): void {
+export const cafeTable = loose((k, x: number, z: number) => {
   k.tube([x, 0, z], 0.05, 0.05, 2.4, P.plain, 0.02, 6);
   k.tube([x, 0.72, z], 0.5, 0.5, 0.06, P.checker, 1, 14);
   k.tube([x, 2.1, z], 0.04, 1.25, 0.55, P.stripes, 1, 10);
@@ -380,7 +347,7 @@ function drawCafeTable(k: Kit, x: number, z: number): void {
     k.tube([x + s * 0.85, 0.42, z], 0.22, 0.22, 0.07, P.plain, 1, 10);
     k.tube([x + s * 0.85, 0, z], 0.05, 0.14, 0.42, P.plain, 0.02, 6);
   }
-}
+});
 
 /** Round clock face on a wall that faces +z. */
 export function clock(k: Kit, x: number, y: number, z: number, r: number): void {
@@ -426,17 +393,12 @@ export function walls(k: Kit, w: number, d: number, draw: (span: number, reach: 
 }
 
 /** Sloped awning with a scalloped edge on a wall that faces +z; y is its lower edge. */
-export function awning(k: Kit, x: number, y: number, z: number, w: number, reach = 1.3): void {
-  k.loosely(() => drawAwning(k, x, y, z, w, reach));
-}
-
-/** Solids of `awning`. */
-function drawAwning(k: Kit, x: number, y: number, z: number, w: number, reach: number): void {
+export const awning = loose((k, x: number, y: number, z: number, w: number, reach: number) => {
   k.reshape((c) => c.box([0, 0, 0], [w, 0.07, Math.hypot(reach, 0.6)], P.stripes, 1), (g) => g.rotateX(0.43).translate(x, y + 0.3, z + reach / 2));
   const count = Math.round(w / 0.35);
   for (let i = 0; i < count; i++) k.round([x - w / 2 + ((i + 0.5) * w) / count, y, z + reach], w / count / 2, 0.06, 'z', P.plain, i % 2 ? 1 : 0.02, 8);
   for (const s of [-1, 1]) k.beam([x + s * w * 0.46, y - 0.5, z], [x + s * w * 0.46, y, z + reach], 0.03, P.plain, 0.02, 4);
-}
+});
 
 /** Grey pad that marks a lawn inside the plot, with a low stone edge. */
 export function lawn(k: Kit, w: number, d: number): void {
@@ -456,7 +418,7 @@ export function pickets(k: Kit, z: number, length: number, gap: number): void {
       k.plate([at, 0, z], [[-0.07, 0], [0.07, 0], [0.07, 0.72], [0, 0.86], [-0.07, 0.72]], 0.05);
     }
     k.box([s * (gap / 2), 0, z], [0.18, 1.05, 0.18]);
-    k.ball([s * (gap / 2), 1.16, z], 0.13, P.plain, 1, 1, undefined, 8);
+    k.ball([s * (gap / 2), 1.16, z], 0.13, P.plain, 1, 1, 8);
   }
 }
 

@@ -2,6 +2,7 @@
 package main
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -46,10 +47,7 @@ type snapshot struct {
 
 // packet gives the bytes of the snapshot for the guest in a slot.
 func (s snapshot) packet(slot int) []byte {
-	out := make([]byte, headerSize, headerSize+len(s.body))
-	out[0] = byte(slot)
-	out[1] = s.tick
-	return append(out, s.body...)
+	return slices.Concat([]byte{byte(slot), s.tick}, s.body)
 }
 
 // world is a group of guests that see each other.
@@ -62,14 +60,13 @@ type world struct {
 func (w *world) join() (*guest, int, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for slot, taken := range w.guests {
-		if taken == nil {
-			g := &guest{news: make(chan snapshot, 1)}
-			w.guests[slot] = g
-			return g, slot, true
-		}
+	slot := slices.Index(w.guests[:], nil)
+	if slot < 0 {
+		return nil, 0, false
 	}
-	return nil, 0, false
+	g := &guest{news: make(chan snapshot, 1)}
+	w.guests[slot] = g
+	return g, slot, true
 }
 
 // leave frees the slot of a guest.
@@ -99,7 +96,7 @@ func (w *world) store(g *guest, packet []byte) {
 func (w *world) broadcast(tick byte) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	body := make([]byte, 0, maxGuests*stateSize)
+	var body []byte
 	for slot, g := range w.guests {
 		if g != nil && g.here {
 			body = append(body, byte(slot))

@@ -3,7 +3,7 @@ import { CanvasTexture, LinearMipmapLinearFilter, NearestFilter, RedFormat } fro
 import { ALL_TEXTS } from './texts';
 
 /** Width and height of the texture in pixels. */
-const [WIDTH, HEIGHT] = [1024, 4096];
+const [WIDTH, HEIGHT] = [1024, 2048];
 
 /** Height of one row of text in pixels, with room around the letters. */
 const ROW = 48;

@@ -1,10 +1,10 @@
 // The living chess pieces: five jointed limbs for each role, drawn as instanced meshes.
-import { Euler, InstancedMesh, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import type { BufferGeometry } from 'three/webgpu';
+import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import type { BufferGeometry, InstancedMesh } from 'three/webgpu';
 import type { Mount } from './city';
-import { Kit, P } from './kit';
-import type { Corner, Triple } from './kit';
-import { inkMaterial } from './surface';
+import { P, solid } from './kit';
+import type { Corner, Kit, Triple } from './kit';
+import { instances } from './surface';
 
 /** Kinds of figure; the hero is the white knight that the player moves. */
 export type Role = 'hero' | 'pawn' | 'rook' | 'bishop' | 'queen' | 'king';
@@ -44,7 +44,7 @@ function folds(k: Kit, profile: Corner[], pattern: number, tone: number, count: 
 const steelLeg: Limb = (k, coat, trim) => {
   k.tube([0, -0.36, 0], 0.22, 0.17, 0.42, P.steel, coat, 12);
   k.ring([0, -0.06, 0], 0.215, 0.022, 'y', P.plain, trim, 14);
-  k.ball([0, -0.42, 0.04], 0.175, P.steel, coat, 1, undefined, 12);
+  k.ball([0, -0.42, 0.04], 0.175, P.steel, coat, 1, 12);
   k.round([0.13, -0.42, 0.03], 0.13, 0.07, 'x', P.steel, coat, 10);
   k.round([-0.13, -0.42, 0.03], 0.13, 0.07, 'x', P.steel, coat, 10);
   k.turned([0, -0.88, 0], [[0.13, 0], [0.12, 0.08], [0.18, 0.3], [0.16, 0.42]], P.steel, coat, 12);
@@ -55,14 +55,14 @@ const steelLeg: Limb = (k, coat, trim) => {
 
 /** Shoulder of three overlapping plates, mail sleeve, elbow cup, forearm plate and gauntlet. */
 const steelArm: Limb = (k, coat, trim) => {
-  for (let i = 0; i < 3; i++) k.ball([0, 0.07 - i * 0.1, 0], 0.27 - i * 0.025, P.steel, coat, 0.72, undefined, 14);
-  k.ball([0, 0.2, 0], 0.05, P.plain, trim, 1, undefined, 8);
+  for (let i = 0; i < 3; i++) k.ball([0, 0.07 - i * 0.1, 0], 0.27 - i * 0.025, P.steel, coat, 0.72, 14);
+  k.ball([0, 0.2, 0], 0.05, P.plain, trim, 1, 8);
   k.tube([0, -0.36, 0.02], 0.15, 0.13, 0.28, P.mail, coat, 10);
-  k.ball([0, -0.36, 0.02], 0.15, P.steel, coat, 1, undefined, 10);
-  k.ball([0, -0.36, -0.1], 0.07, P.steel, coat, 1, undefined, 8);
+  k.ball([0, -0.36, 0.02], 0.15, P.steel, coat, 1, 10);
+  k.ball([0, -0.36, -0.1], 0.07, P.steel, coat, 1, 8);
   k.beam([0, -0.38, 0.04], [0, -0.58, 0.26], 0.12, P.steel, coat, 10);
   k.beam([0, -0.52, 0.2], [0, -0.58, 0.27], 0.17, P.steel, coat, 10);
-  k.ball([0, -0.6, 0.31], 0.12, P.steel, coat, 1, undefined, 9);
+  k.ball([0, -0.6, 0.31], 0.12, P.steel, coat, 1, 9);
 };
 
 /** Cuirass, mail skirt, hip plates, belt and neck guard. */
@@ -72,7 +72,7 @@ const steelTrunk: Limb = (k, coat, trim) => {
     const a = (i * Math.PI * 2) / 7 + 0.45;
     k.reshape((c) => {
       c.plate([0, 0, 0], [[-0.15, 0], [0, -0.07], [0.15, 0], [0.17, 0.34], [-0.17, 0.34]], 0.05, P.steel, coat);
-      c.ball([0, 0.05, 0.03], 0.025, P.plain, trim, 1, undefined, 6);
+      c.ball([0, 0.05, 0.03], 0.025, P.plain, trim, 1, 6);
     }, (g) => g.rotateX(0.16).translate(0, 0.82, 0.44).rotateY(a));
   }
   k.tube([0, 1.1, 0], 0.39, 0.4, 0.11, P.plain, trim, 18);
@@ -114,8 +114,8 @@ const shield: Limb = (k, coat, trim) => {
   k.plate([at[0], at[1], at[2] + 0.03], scaled(SHIELD, 0.88), 0.06, P.plain, coat);
   k.box([at[0], at[1] - 0.44, at[2] + 0.07], [0.1, 0.84, 0.04], P.plain, trim);
   k.box([at[0], at[1] + 0.06, at[2] + 0.07], [0.7, 0.1, 0.04], P.plain, trim);
-  k.ball([at[0], at[1] + 0.11, at[2] + 0.09], 0.09, P.steel, coat, 1, undefined, 10);
-  for (const [x, y] of [[-0.35, 0.36], [0.35, 0.36], [-0.33, 0], [0.33, 0], [0, -0.46]]) k.ball([at[0] + x, at[1] + y, at[2] + 0.05], 0.025, P.plain, coat, 1, undefined, 6);
+  k.ball([at[0], at[1] + 0.11, at[2] + 0.09], 0.09, P.steel, coat, 1, 10);
+  for (const [x, y] of [[-0.35, 0.36], [0.35, 0.36], [-0.33, 0], [0.33, 0], [0, -0.46]]) k.ball([at[0] + x, at[1] + y, at[2] + 0.05], 0.025, P.plain, coat, 1, 6);
 };
 
 /** Spear with a leaf blade, a collar and a small pennon. */
@@ -131,19 +131,19 @@ const sword: Limb = (k, coat, trim) => {
   k.plate([0, -0.5, 0.36], [[-0.075, 0], [0.075, 0], [0.055, 1.5], [0, 1.72], [-0.055, 1.5]], 0.045, P.steel, coat);
   k.box([0, -0.46, 0.36], [0.02, 1.4, 0.06], P.plain, trim);
   k.beam([-0.3, -0.48, 0.36], [0.3, -0.48, 0.36], 0.04, P.plain, trim, 7);
-  for (const s of [-1, 1]) k.ball([s * 0.3, -0.46, 0.36], 0.06, P.plain, trim, 1, undefined, 8);
+  for (const s of [-1, 1]) k.ball([s * 0.3, -0.46, 0.36], 0.06, P.plain, trim, 1, 8);
   k.tube([0, -0.76, 0.36], 0.035, 0.035, 0.28, P.stripes, 1, 8);
-  k.ball([0, -0.8, 0.36], 0.07, P.steel, coat, 1, undefined, 10);
+  k.ball([0, -0.8, 0.36], 0.07, P.steel, coat, 1, 10);
 };
 
 /** Head with a face that looks to +z. */
 function face(k: Kit, y: number, beard: boolean): void {
-  k.ball([0, y, 0], 0.27, P.plain, 1, 1.12, undefined, 16);
-  k.ball([0, y - 0.02, 0.27], 0.055, P.plain, 1, 1.3, undefined, 8);
+  k.ball([0, y, 0], 0.27, P.plain, 1, 1.12, 16);
+  k.ball([0, y - 0.02, 0.27], 0.055, P.plain, 1, 1.3, 8);
   for (const s of [-1, 1]) {
-    k.ball([s * 0.1, y + 0.05, 0.235], 0.035, P.plain, 0.02, 1.2, undefined, 8);
+    k.ball([s * 0.1, y + 0.05, 0.235], 0.035, P.plain, 0.02, 1.2, 8);
     k.beam([s * 0.04, y + 0.13, 0.26], [s * 0.17, y + 0.15, 0.21], 0.018, P.plain, 0.02, 4);
-    k.ball([s * 0.27, y, 0], 0.06, P.plain, 1, 1.3, undefined, 8);
+    k.ball([s * 0.27, y, 0], 0.06, P.plain, 1, 1.3, 8);
   }
   if (!beard) return k.beam([-0.06, y - 0.13, 0.25], [0.06, y - 0.13, 0.25], 0.016, P.plain, 0.02, 4);
   for (let i = 0; i < 7; i++) {
@@ -151,22 +151,21 @@ function face(k: Kit, y: number, beard: boolean): void {
     k.beam([Math.sin(a) * 0.25, y - 0.08, Math.cos(a) * 0.2], [Math.sin(a) * 0.14, y - 0.5 + Math.abs(i - 3) * 0.05, 0.26], 0.06, P.ermine, 1, 6);
   }
   for (const s of [-1, 1]) k.beam([0, y - 0.07, 0.29], [s * 0.16, y - 0.12, 0.25], 0.035, P.plain, 1, 6);
-  return undefined;
 }
 
 /** Cloth arm with a wide cuff and a hand. */
 function sleeve(k: Kit, pattern: number, tone: number, trim: number): void {
-  k.ball([0, 0.02, 0], 0.2, pattern, tone, 1, undefined, 12);
+  k.ball([0, 0.02, 0], 0.2, pattern, tone, 1, 12);
   k.beam([0, 0, 0], [0, -0.4, 0.06], 0.14, pattern, tone, 10);
   k.beam([0, -0.36, 0.04], [0, -0.58, 0.28], 0.15, pattern, tone, 10);
   k.beam([0, -0.54, 0.24], [0, -0.6, 0.31], 0.2, P.ermine, 1, 12);
-  k.ball([0, -0.62, 0.36], 0.09, P.plain, trim > 0.5 ? 1 : 0.95, 1, undefined, 9);
+  k.ball([0, -0.62, 0.36], 0.09, P.plain, trim > 0.5 ? 1 : 0.95, 1, 9);
 }
 
 /** Shoe that shows under a robe. */
 const shoe: Limb = (k, _coat, trim) => {
   k.box([0, -0.95, 0.08], [0.2, 0.12, 0.36], P.plain, trim);
-  k.ball([0, -0.9, 0.26], 0.1, P.plain, trim, 0.7, undefined, 8);
+  k.ball([0, -0.9, 0.26], 0.1, P.plain, trim, 0.7, 8);
 };
 
 /** Crown with points, balls and a jewelled band; arches close the crown of the king. */
@@ -178,15 +177,15 @@ function crown(k: Kit, y: number, points: number, arches: boolean): void {
     const a = (i * Math.PI * 2) / points;
     const at = (r: number, h: number): Triple => [Math.sin(a) * r, y + h, Math.cos(a) * r];
     k.reshape((c) => c.plate([0, 0, 0], [[-0.08, 0], [0.08, 0], [0, 0.24]], 0.03, P.plain, 1), (g) => g.rotateX(0.12).translate(0, y + 0.14, 0.3).rotateY(a));
-    k.ball(at(0.335, 0.4), 0.04, P.plain, 1, 1, undefined, 8);
+    k.ball(at(0.335, 0.4), 0.04, P.plain, 1, 1, 8);
     if (arches && i % 2 === 0) {
       k.beam(at(0.3, 0.16), at(0.24, 0.42), 0.03, P.plain, 1);
       k.beam(at(0.24, 0.42), [0, y + 0.52, 0], 0.03, P.plain, 1);
     }
   }
   if (!arches) return;
-  k.ball([0, y + 0.2, 0], 0.26, P.cloth, 0.02, 0.9, undefined, 12);
-  k.ball([0, y + 0.56, 0], 0.07, P.plain, 1, 1, undefined, 8);
+  k.ball([0, y + 0.2, 0], 0.26, P.cloth, 0.02, 0.9, 12);
+  k.ball([0, y + 0.56, 0], 0.07, P.plain, 1, 1, 8);
   k.box([0, y + 0.6, 0], [0.05, 0.22, 0.05], P.plain, 0.02);
   k.box([0, y + 0.68, 0], [0.17, 0.05, 0.05], P.plain, 0.02);
 }
@@ -203,7 +202,7 @@ const ROLES: Record<Role, Limb[]> = {
           const bend = i * 0.31 - 0.25;
           const r = 0.17 - Math.abs(i - 3) * 0.012;
           const out = 0.46 + (s ? -0.03 : 0.05);
-          k.ball([s * (0.07 + i * 0.008), 2.3 + Math.cos(bend) * out, -Math.sin(bend) * (out + i * 0.035)], r, P.leaves, s ? 0.75 : 1, 1, undefined, 9);
+          k.ball([s * (0.07 + i * 0.008), 2.3 + Math.cos(bend) * out, -Math.sin(bend) * (out + i * 0.035)], r, P.leaves, s ? 0.75 : 1, 1, 9);
         }
       }
       // Cape with a fur collar, a border and a clasp.
@@ -211,13 +210,13 @@ const ROLES: Record<Role, Limb[]> = {
       folds(k, [[0.85, 0.24], [0.835, 0.42]], P.plain, 0.02, 9, 0.1, 0.35, -0.36);
       for (let i = 0; i < 9; i++) {
         const a = (i - 4) * 0.42 + Math.PI;
-        k.ball([Math.sin(a) * 0.42, 1.76 - Math.abs(Math.sin(a)) * 0.04, Math.cos(a) * 0.36], 0.13, P.ermine, 1, 0.85, undefined, 9);
+        k.ball([Math.sin(a) * 0.42, 1.76 - Math.abs(Math.sin(a)) * 0.04, Math.cos(a) * 0.36], 0.13, P.ermine, 1, 0.85, 9);
       }
       for (const s of [-1, 1]) k.round([s * 0.34, 1.7, 0.3], 0.07, 0.06, 'z', P.plain, trim, 10);
       k.beam([-0.34, 1.7, 0.33], [0.34, 1.7, 0.33], 0.02, P.plain, trim, 4);
       // Scabbard on the left hip.
       k.beam([0.42, 1.12, 0.1], [0.62, 0.3, -0.62], 0.05, P.plain, trim, 6);
-      k.ball([0.62, 0.28, -0.64], 0.07, P.steel, coat, 1, undefined, 8);
+      k.ball([0.62, 0.28, -0.64], 0.07, P.steel, coat, 1, 8);
     },
     steelLeg, steelLeg,
     (k, coat, trim) => { steelArm(k, coat, trim); shield(k, coat, trim); },
@@ -228,7 +227,7 @@ const ROLES: Record<Role, Limb[]> = {
       steelTrunk(k, coat, trim);
       helmet(k, coat, trim);
       // A short feather crest.
-      for (let i = 0; i < 5; i++) k.ball([0, 2.68 - i * i * 0.022, -0.02 - i * 0.085], 0.1 - i * 0.008, P.leaves, coat < 0.5 ? 1 : 0.8, 1.1, undefined, 8);
+      for (let i = 0; i < 5; i++) k.ball([0, 2.68 - i * i * 0.022, -0.02 - i * 0.085], 0.1 - i * 0.008, P.leaves, coat < 0.5 ? 1 : 0.8, 1.1, 8);
     },
     steelLeg, steelLeg,
     (k, coat, trim) => { steelArm(k, coat, trim); shield(k, coat, trim); },
@@ -249,12 +248,12 @@ const ROLES: Record<Role, Limb[]> = {
       k.box([0, 2, 0.74], [0.12, 0.22, 0.14], P.plain, coat);
       k.arch([0, 0.8, 0.6], 0.34, 0.7, 0.12, P.door, 0.02);
       for (const s of [-1, 1]) k.box([s * 0.34, 1.3, 0.5], [0.08, 0.3, 0.1], P.plain, 0.02);
-      for (let i = 0; i < 5; i++) k.ball([Math.sin(i * 2) * 0.6, 0.9 + i * 0.2, Math.cos(i * 2) * 0.58], 0.11, P.leaves, 1, 1, undefined, 7);
+      for (let i = 0; i < 5; i++) k.ball([Math.sin(i * 2) * 0.6, 0.9 + i * 0.2, Math.cos(i * 2) * 0.58], 0.11, P.leaves, 1, 1, 7);
     },
     (k, coat) => { k.box([0, -0.62, 0], [0.4, 0.5, 0.42], P.ashlar, coat); k.box([0, -0.95, 0.06], [0.48, 0.34, 0.62], P.ashlar, coat); },
     (k, coat) => { k.box([0, -0.62, 0], [0.4, 0.5, 0.42], P.ashlar, coat); k.box([0, -0.95, 0.06], [0.48, 0.34, 0.62], P.ashlar, coat); },
-    (k, coat) => { k.ball([0.2, 0, 0], 0.26, P.plain, coat, 1, undefined, 8); k.box([0.24, -0.5, 0.02], [0.34, 0.5, 0.36], P.ashlar, coat); k.box([0.24, -0.94, 0.06], [0.48, 0.46, 0.5], P.ashlar, coat); },
-    (k, coat) => { k.ball([-0.2, 0, 0], 0.26, P.plain, coat, 1, undefined, 8); k.box([-0.24, -0.5, 0.02], [0.34, 0.5, 0.36], P.ashlar, coat); k.box([-0.24, -0.94, 0.06], [0.48, 0.46, 0.5], P.ashlar, coat); },
+    (k, coat) => { k.ball([0.2, 0, 0], 0.26, P.plain, coat, 1, 8); k.box([0.24, -0.5, 0.02], [0.34, 0.5, 0.36], P.ashlar, coat); k.box([0.24, -0.94, 0.06], [0.48, 0.46, 0.5], P.ashlar, coat); },
+    (k, coat) => { k.ball([-0.2, 0, 0], 0.26, P.plain, coat, 1, 8); k.box([-0.24, -0.5, 0.02], [0.34, 0.5, 0.36], P.ashlar, coat); k.box([-0.24, -0.94, 0.06], [0.48, 0.46, 0.5], P.ashlar, coat); },
   ],
   bishop: [
     (k, coat, trim) => {
@@ -296,7 +295,7 @@ const ROLES: Record<Role, Limb[]> = {
         const p = (t: number): Triple => [Math.sin(t * 0.62) * (0.27 - t * 0.016) + 0.02, 1.42 - Math.cos(t * 0.62) * (0.27 - t * 0.016), 0.36];
         k.beam(p(i - 3), p(i - 2), 0.035, P.plain, trim, 6);
       }
-      k.ball([0, 1.16, 0.36], 0.07, P.plain, trim, 1, undefined, 8);
+      k.ball([0, 1.16, 0.36], 0.07, P.plain, trim, 1, 8);
     },
   ],
   queen: [
@@ -305,10 +304,10 @@ const ROLES: Record<Role, Limb[]> = {
       folds(k, [[0.95, 0.02], [0.93, 0.16]], P.ermine, 1, 13, 0.08);
       k.plate([0, 0.2, 0.62], [[-0.28, 0], [0.28, 0], [0.1, 0.94], [-0.1, 0.94]], 0.06, P.frieze, 1);
       k.turned([0, 1.12, 0], [[0.3, 0], [0.27, 0.08], [0.36, 0.4], [0.36, 0.5], [0.2, 0.62], [0.12, 0.72]], P.cloth, trim, 16);
-      for (const s of [-1, 1]) k.ball([s * 0.14, 1.5, 0.24], 0.15, P.cloth, trim, 0.95, undefined, 12);
+      for (const s of [-1, 1]) k.ball([s * 0.14, 1.5, 0.24], 0.15, P.cloth, trim, 0.95, 12);
       for (let i = 0; i < 4; i++) k.beam([-0.08, 1.2 + i * 0.07, 0.32], [0.08, 1.26 + i * 0.07, 0.33], 0.014, P.plain, coat, 4);
       // Necklace, standing collar, long hair.
-      for (let i = 0; i < 9; i++) k.ball([Math.sin((i - 4) * 0.3) * 0.22, 1.72 - Math.cos((i - 4) * 0.3) * 0.07, 0.12 + Math.cos((i - 4) * 0.3) * 0.12], 0.03, P.plain, 1, 1, undefined, 7);
+      for (let i = 0; i < 9; i++) k.ball([Math.sin((i - 4) * 0.3) * 0.22, 1.72 - Math.cos((i - 4) * 0.3) * 0.07, 0.12 + Math.cos((i - 4) * 0.3) * 0.12], 0.03, P.plain, 1, 1, 7);
       for (let i = 0; i < 9; i++) {
         const a = Math.PI + (i - 4) * 0.28;
         k.reshape((c) => c.plate([0, 0, 0], [[-0.06, 0], [0.06, 0], [0.11, 0.5], [0, 0.58], [-0.11, 0.5]], 0.03, P.plain, 1), (g) => g.rotateX(0.3).translate(0, 1.7, 0.2).rotateY(a));
@@ -323,7 +322,7 @@ const ROLES: Record<Role, Limb[]> = {
     },
     shoe, shoe,
     (k, coat, trim) => {
-      k.ball([0, -0.02, 0], 0.25, P.stripes, 1, 0.9, undefined, 14);
+      k.ball([0, -0.02, 0], 0.25, P.stripes, 1, 0.9, 14);
       sleeve(k, P.cloth, coat, trim);
       // Open fan.
       for (let i = 0; i < 7; i++) {
@@ -332,11 +331,11 @@ const ROLES: Record<Role, Limb[]> = {
       }
     },
     (k, coat, trim) => {
-      k.ball([0, -0.02, 0], 0.25, P.stripes, 1, 0.9, undefined, 14);
+      k.ball([0, -0.02, 0], 0.25, P.stripes, 1, 0.9, 14);
       sleeve(k, P.cloth, coat, trim);
       k.tube([0, -0.95, 0.4], 0.03, 0.03, 1.1, P.plain, trim, 7);
-      k.ball([0, 0.22, 0.4], 0.1, P.steel, coat, 1, undefined, 10);
-      for (let i = 0; i < 5; i++) k.ball([Math.sin(i * 1.26) * 0.09, 0.3, 0.4 + Math.cos(i * 1.26) * 0.09], 0.03, P.plain, trim, 1, undefined, 6);
+      k.ball([0, 0.22, 0.4], 0.1, P.steel, coat, 1, 10);
+      for (let i = 0; i < 5; i++) k.ball([Math.sin(i * 1.26) * 0.09, 0.3, 0.4 + Math.cos(i * 1.26) * 0.09], 0.03, P.plain, trim, 1, 6);
     },
   ],
   king: [
@@ -352,7 +351,7 @@ const ROLES: Record<Role, Limb[]> = {
       k.turned([0, 1.44, 0], [[0.66, 0], [0.64, 0.14], [0.5, 0.34], [0.26, 0.44]], P.ermine, 1, 20);
       for (let i = 0; i < 11; i++) {
         const a = (i - 5) * 0.22;
-        k.ball([Math.sin(a) * 0.5, 1.62 - Math.cos(a) * 0.14, 0.2 + Math.cos(a) * 0.36], 0.04, P.plain, i % 2 ? 1 : 0.02, 1, undefined, 7);
+        k.ball([Math.sin(a) * 0.5, 1.62 - Math.cos(a) * 0.14, 0.2 + Math.cos(a) * 0.36], 0.04, P.plain, i % 2 ? 1 : 0.02, 1, 7);
       }
       face(k, 2.12, true);
       crown(k, 2.34, 8, true);
@@ -360,7 +359,7 @@ const ROLES: Record<Role, Limb[]> = {
     shoe, shoe,
     (k, coat, trim) => {
       sleeve(k, P.cloth, coat, trim);
-      k.ball([0, -0.46, 0.42], 0.15, P.steel, 1, 1, undefined, 12);
+      k.ball([0, -0.46, 0.42], 0.15, P.steel, 1, 1, 12);
       k.ring([0, -0.46, 0.42], 0.155, 0.02, 'y', P.plain, 0.02, 14);
       k.box([0, -0.32, 0.42], [0.04, 0.2, 0.04], P.plain, trim);
       k.box([0, -0.24, 0.42], [0.14, 0.04, 0.04], P.plain, trim);
@@ -368,23 +367,27 @@ const ROLES: Record<Role, Limb[]> = {
     (k, coat, trim) => {
       sleeve(k, P.cloth, coat, trim);
       k.tube([0, -1.6, 0.38], 0.035, 0.04, 2.5, P.stripes, 1, 8);
-      chessHead(k, 0.96);
+      chessHead(k);
     },
   ],
 };
 
 /** Small king's head for the top of the sceptre. */
-function chessHead(k: Kit, y: number): void {
-  k.turned([0, y, 0.38], [[0.1, 0], [0.05, 0.05], [0.13, 0.22], [0.1, 0.26], [0, 0.28]], P.plain, 1, 10);
-  k.box([0, y + 0.26, 0.38], [0.04, 0.2, 0.04], P.plain, 0.02);
-  k.box([0, y + 0.34, 0.38], [0.14, 0.04, 0.04], P.plain, 0.02);
+function chessHead(k: Kit): void {
+  k.turned([0, 0.96, 0.38], [[0.1, 0], [0.05, 0.05], [0.13, 0.22], [0.1, 0.26], [0, 0.28]], P.plain, 1, 10);
+  k.box([0, 1.22, 0.38], [0.04, 0.2, 0.04], P.plain, 0.02);
+  k.box([0, 1.3, 0.38], [0.14, 0.04, 0.04], P.plain, 0.02);
 }
+
+/** Limbs that are ready, in white and in black; the troops share them. */
+const made = [new Map<Limb, BufferGeometry>(), new Map<Limb, BufferGeometry>()];
 
 /** Geometry of one limb. */
 function limbGeometry(draw: Limb, black: boolean): BufferGeometry {
-  const k = new Kit();
-  draw(k, black ? 0.03 : 1, black ? 1 : 0.03);
-  return k.merge();
+  const ready = made[Number(black)];
+  const form = ready.get(draw) ?? solid((k) => draw(k, black ? 0.03 : 1, black ? 1 : 0.03));
+  ready.set(draw, form);
+  return form;
 }
 
 /** A group of identical figures, drawn as five instanced limbs. */
@@ -394,46 +397,37 @@ export class Troop {
   private readonly limbs: InstancedMesh[];
   private readonly root = new Matrix4();
   private readonly local = new Matrix4();
-  private readonly turn = new Quaternion();
-  private readonly one = new Vector3(1, 1, 1);
-  private used = 0;
 
   constructor(private readonly room: number, private readonly role: Role, black: boolean) {
-    this.limbs = ROLES[role].map((draw) => {
-      const mesh = new InstancedMesh(limbGeometry(draw, black), inkMaterial, room);
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      // Figures stay bright in the shade, so that they stand out like pieces on a board.
-      mesh.receiveShadow = false;
-      this.node.add(mesh);
-      return mesh;
-    });
+    this.limbs = ROLES[role].map((draw) => instances(limbGeometry(draw, black), room));
+    this.node.add(...this.limbs);
   }
 
   /** Starts a frame without figures; every visible figure then needs one call of put or seat. */
   clear(): void {
-    this.used = 0;
     for (const limb of this.limbs) limb.count = 0;
+    this.node.visible = false;
   }
 
   /** Adds one figure on its feet. The seed makes its fall differ from the falls of the others. */
   put(at: Vector3, heading: number, pose: Pose, seed = 0): void {
     const bob = Math.abs(Math.cos(pose.stride)) * (pose.stride ? 0.07 : 0);
-    this.turn.setFromEuler(new Euler(0, heading, 0));
-    this.root.compose(new Vector3(at.x, at.y + bob, at.z), this.turn, this.one);
+    this.root.makeRotationY(heading).setPosition(at.x, at.y + bob, at.z);
     this.draw(pose, seed);
   }
 
   /** Adds one figure on a ride; the matrix is the place and the slope of the ride. */
-  seat(ride: Matrix4, pose: Pose, seed = 0): void {
+  seat(ride: Matrix4, pose: Pose): void {
     const horse = pose.seat === 'horse';
     this.root.copy(ride).multiply(this.local.makeTranslation(0, horse ? 1.02 : 0.16, horse ? -0.1 : -0.42));
-    this.draw(pose, seed);
+    this.draw(pose, 0);
   }
 
   /** Sets the limbs of the next figure from the root matrix. */
   private draw(pose: Pose, seed: number): void {
-    if (this.used >= this.room) return;
+    const used = this.limbs[0].count;
+    if (used >= this.room) return;
+    this.node.visible = true;
     const { stride, swing, burst, seat } = pose;
     // People in robes take small steps.
     const robe = this.role === 'bishop' || this.role === 'queen' || this.role === 'king';
@@ -456,10 +450,9 @@ export class Troop {
         spin.set(burst * (5 + i), away, burst * (3 + i));
       }
       this.local.compose(joint, new Quaternion().setFromEuler(spin), new Vector3(scale, scale, scale));
-      limb.setMatrixAt(this.used, this.local.premultiply(this.root));
-      limb.count = this.used + 1;
+      limb.setMatrixAt(used, this.local.premultiply(this.root));
+      limb.count = used + 1;
       limb.instanceMatrix.needsUpdate = true;
     });
-    this.used++;
   }
 }

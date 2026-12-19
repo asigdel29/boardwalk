@@ -1,10 +1,11 @@
 // Pictures of the horses and the dirt bikes: instanced parts that follow the speed and the slope of each ride.
-import { Euler, InstancedMesh, Matrix4, Object3D } from 'three/webgpu';
+import { Euler, Matrix4, Object3D } from 'three/webgpu';
+import type { InstancedMesh } from 'three/webgpu';
 import type { Mount } from './city';
-import { Kit, P } from './kit';
-import type { Triple } from './kit';
+import { P, solid } from './kit';
+import type { Kit, Triple } from './kit';
 import { chessPiece } from './props';
-import { inkMaterial } from './surface';
+import { instances } from './surface';
 
 /** State of a ride that the picture needs. */
 type MountPose = { heading: number; nose: number; lean: number; steer: number; travelled: number; speed: number; air: number };
@@ -21,8 +22,8 @@ function horseBody(k: Kit): void {
   }, (g) => g.rotateX(2.05).translate(0, 2.62, 1.16));
   for (const s of [-1, 1]) {
     k.reshape((c) => c.tube([0, 0, 0], 0, 0.07, 0.24, P.plain, 1, 6), (g) => g.rotateZ(-s * 0.2).translate(s * 0.11, 2.72, 1.12));
-    k.ball([s * 0.19, 2.5, 1.36], 0.045, P.plain, 0.02, 1, undefined, 7);
-    k.ball([s * 0.1, 2.3, 1.86], 0.03, P.plain, 0.02, 1, undefined, 6);
+    k.ball([s * 0.19, 2.5, 1.36], 0.045, P.plain, 0.02, 1, 7);
+    k.ball([s * 0.1, 2.3, 1.86], 0.03, P.plain, 0.02, 1, 6);
     // Reins and cheek straps.
     k.beam([s * 0.16, 2.34, 1.76], [s * 0.26, 2.05, 0.25], 0.018, P.plain, 0.02, 4);
     k.beam([s * 0.17, 2.34, 1.74], [s * 0.2, 2.72, 1.3], 0.018, P.plain, 0.02, 4);
@@ -40,7 +41,7 @@ function horseBody(k: Kit): void {
   // Mane and tail.
   for (let i = 0; i < 9; i++) {
     const t = i / 8;
-    k.ball([0, 2.78 - t * 1, 1.0 - t * 0.78], 0.15 - t * 0.02, P.plain, i % 2 ? 0.02 : 0.1, 1.2, undefined, 8);
+    k.ball([0, 2.78 - t * 1, 1.0 - t * 0.78], 0.15 - t * 0.02, P.plain, i % 2 ? 0.02 : 0.1, 1.2, 8);
   }
   for (let i = 0; i < 5; i++) {
     const s = (i - 2) * 0.05;
@@ -56,7 +57,7 @@ function horseBody(k: Kit): void {
 /** Upper part of a leg, down from its joint. */
 function thigh(k: Kit): void {
   k.tube([0, -0.62, 0], 0.2, 0.1, 0.7, P.plain, 1, 10);
-  k.ball([0, -0.62, 0], 0.11, P.steel, 1, 1, undefined, 8);
+  k.ball([0, -0.62, 0], 0.11, P.steel, 1, 1, 8);
 }
 
 /** Lower part of a leg with a feathered hoof, down from the knee. */
@@ -105,7 +106,7 @@ function chassis(k: Kit): void {
   for (const [a, b] of [[[-0.02, 0.66, 0.2], [-0.16, 0.52, 0.32]], [[-0.16, 0.52, 0.32], [-0.2, 0.5, -0.1]], [[-0.2, 0.5, -0.1], [-0.2, 0.76, -0.5]]] as [Triple, Triple][]) bar(a, b, 0.04);
   k.beam([-0.2, 0.76, -0.45], [-0.2, 0.9, -0.95], 0.075, P.metal, 1, 10);
   // Tank, seat, rear mudguard and lamp.
-  k.reshape((c) => c.ball([0, 0, 0], 0.22, P.steel, 1, 0.8, undefined, 14), (g) => g.scale(0.8, 1, 1.5).translate(0, 0.98, 0.16));
+  k.reshape((c) => c.ball([0, 0, 0], 0.22, P.steel, 1, 0.8, 14), (g) => g.scale(0.8, 1, 1.5).translate(0, 0.98, 0.16));
   k.round([0, 1.16, 0.2], 0.05, 0.05, 'y', P.plain, 0.02, 10);
   k.box([0, 0.94, -0.42], [0.24, 0.12, 0.85], P.cloth, 0.02);
   k.reshape((c) => c.box([0, 0, 0], [0.22, 0.03, 0.7], P.stripes, 1), (g) => g.rotateX(0.22).translate(0, 1.02, -1.08));
@@ -142,25 +143,16 @@ export class Stable {
   private readonly local = new Matrix4();
 
   constructor(room: number) {
-    const part = (draw: (k: Kit) => void, count: number): InstancedMesh => {
-      const k = new Kit();
-      draw(k);
-      const mesh = new InstancedMesh(k.merge(), inkMaterial, count);
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      mesh.receiveShadow = false;
-      this.node.add(mesh);
-      return mesh;
-    };
     this.parts = {
-      horse: part(horseBody, room), thigh: part(thigh, room * 4), shin: part(shin, room * 4),
-      chassis: part(chassis, room), fork: part(fork, room), wheel: part(wheel, room * 2),
+      horse: instances(solid(horseBody), room), thigh: instances(solid(thigh), room * 4), shin: instances(solid(shin), room * 4),
+      chassis: instances(solid(chassis), room), fork: instances(solid(fork), room), wheel: instances(solid(wheel), room * 2),
     };
+    this.node.add(...Object.values(this.parts));
   }
 
   /** Starts a frame without rides. */
   clear(): void {
-    for (const mesh of Object.values(this.parts)) mesh.count = 0;
+    for (const mesh of Object.values(this.parts)) Object.assign(mesh, { count: 0, visible: false });
   }
 
   /** Adds one ride and returns its matrix, on which a rider can sit; the next call changes the matrix. */
@@ -196,6 +188,7 @@ export class Stable {
   /** Adds one instance of a part. */
   private add(mesh: InstancedMesh, matrix: Matrix4): void {
     if (mesh.count >= mesh.instanceMatrix.count) return;
+    mesh.visible = true;
     mesh.setMatrixAt(mesh.count++, matrix);
     mesh.instanceMatrix.needsUpdate = true;
   }

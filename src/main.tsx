@@ -99,7 +99,7 @@ function App() {
       </nav>
       <main>
         <Canvas
-          renderer={{ shadows: 'basic' }}
+          renderer={{ shadows: 'basic', depth: false }}
           dpr={devicePixelRatio / block}
           camera={{ fov: 52, near: 0.2, far: 1500 }}
           aria-label="City on a chessboard"

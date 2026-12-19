@@ -1,5 +1,6 @@
 // Other players: sends the place of the hero to the relay, and gives smooth places of the guests from its snapshots.
 // It has no graphics, so a test can drive it. The game works as before when no relay answers.
+import { apart, turnTo } from './city.ts';
 import type { Mount } from './city.ts';
 
 /** Place and pose of a player, as the relay passes it on. Angles are in radians, lengths in metres. */
@@ -49,9 +50,6 @@ const MOUNTS: (Mount | null)[] = [null, 'horse', 'bike'];
 /** Nearest whole number from low to high. */
 const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, Math.round(n)));
 
-/** Smallest turn from one angle to another. */
-const turnBetween = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
-
 /** Writes a stance in centimetres and 256 steps of a turn. */
 export function encode(stance: Stance, sequence: number): Uint8Array<ArrayBuffer> {
   const view = new DataView(new ArrayBuffer(SIZE));
@@ -90,12 +88,12 @@ export function decode(packet: Uint8Array): Snapshot | null {
 
 /** Stance between two others, or a little after the second one when t is more than 1. */
 function blend(a: Stance, b: Stance, t: number): Stance {
-  if (a.mount !== b.mount || Math.hypot(b.x - a.x, b.z - a.z) > JUMP) return b;
+  if (a.mount !== b.mount || apart(a, b) > JUMP) return b;
   const mix = (from: number, to: number, amount = t): number => from + (to - from) * amount;
   const inside = Math.min(1, t);
   return {
     ...b, x: mix(a.x, b.x), z: mix(a.z, b.z), y: Math.max(0, mix(a.y, b.y, inside)),
-    heading: a.heading + turnBetween(a.heading, b.heading) * inside, nose: mix(a.nose, b.nose, inside), lean: mix(a.lean, b.lean, inside),
+    heading: turnTo(a.heading, b.heading, inside), nose: mix(a.nose, b.nose, inside), lean: mix(a.lean, b.lean, inside),
   };
 }
 
@@ -138,7 +136,7 @@ export class Guests {
       if (id === b.snapshot.self) continue;
       const now = blend(a.snapshot.stances.get(id) ?? stance, stance, t);
       const was = this.shown.get(id) ?? { ...now, speed: 0, travelled: 0, blow: 0 };
-      const step = Math.hypot(now.x - was.x, now.z - was.z);
+      const step = apart(was, now);
       const speed = dt && step < JUMP ? was.speed + (step / dt - was.speed) * Math.min(1, dt * 12) : 0;
       // One blow of the sword takes as long as that of the hero, also when the news about it is short.
       const blow = was.blow || now.swing ? was.blow + dt / 0.42 : 0;

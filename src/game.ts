@@ -1,8 +1,8 @@
 // The player: position, rides, sword and camera, with the keys, taps and drags that control them. It draws nothing.
 import { Raycaster, Vector2, Vector3 } from 'three/webgpu';
 import type { PerspectiveCamera } from 'three/webgpu';
-import { StreetWalker, allStreets, streetTiles, turnTo } from './actors';
-import { BOARD, COLS, DEPTH, STATIONS, TILE, centre, codeAt, findPath, groundHeight, isFree, isOpen, nearestFree, toTile } from './city';
+import { StreetWalker, allStreets, streetTiles } from './actors';
+import { BOARD, COLS, DEPTH, STATIONS, TILE, apart, centre, codeAt, findPath, groundHeight, isOpen, nearestFree, toTile, turnTo } from './city';
 import type { Mount, Point } from './city';
 import type { City } from './cityMesh';
 import type { Match } from './match';
@@ -23,6 +23,9 @@ const REACH = 2.6;
 const ARM = 3.4;
 const ISO = { yaw: (-135 * Math.PI) / 180, pitch: Math.PI / 6, fov: 8, span: 78 };
 const EYE = { fov: 40, span: 8.6 };
+
+/** Wish of the player for less motion. */
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Number of people on the streets. */
 const CITIZENS = 60;
@@ -50,8 +53,6 @@ export type Hud = {
   players: number;
   /** Text about the game of chess, or null when nobody plays. */
   chess: string | null;
-  /** True when the game of chess is over. */
-  over: boolean;
 };
 
 /** Everything that changes from frame to frame and must not cause a React render. */
@@ -61,9 +62,8 @@ export class Game {
   stride = 0;
   swing = 0;
   path: Point[] = [];
-  prey: Rival | null = null;
-  /** Ride that the hero walks to. */
-  wanted: Ride | null = null;
+  /** Black pawn or ride that the hero walks to. */
+  private target: Rival | Ride | null = null;
   yaw = 0;
   pitch = 0.16;
   zoom = 1;
@@ -102,8 +102,7 @@ export class Game {
   restart(): void {
     const home = centre(START.x, START.y);
     const tiles = allStreets().filter(([x, y]) => {
-      const p = centre(x, y);
-      const far = Math.hypot(p.x - home.x, p.z - home.z);
+      const far = apart(centre(x, y), home);
       return far > 24 && far < 150;
     });
     this.rivals = Array.from({ length: RIVALS }, (_, i) => ({
@@ -114,16 +113,11 @@ export class Game {
   /** Advances the player for one frame. */
   step(dt: number): void {
     this.link.send(() => this.stance());
-    if (this.playing) {
-      this.hop = false;
-      for (const rival of this.rivals) if (rival.burst) rival.burst += dt;
-      this.walk(dt);
-      return;
-    }
+    for (const rival of this.rivals) if (rival.burst) rival.burst += dt;
     if (this.ride) this.drive(this.ride, dt);
     else this.walk(dt);
     this.hop = false;
-    this.strike(dt);
+    if (!this.playing) this.strike(dt);
   }
 
   /** State of the page texts. */
@@ -139,11 +133,12 @@ export class Game {
       const way = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8];
       hint = `Pawn ${Math.round(distance / 5) * 5} m ${way}`;
     }
+    const near = this.near();
     return {
       captured: this.rivals.filter((r) => r.burst > 0).length,
-      near: this.near(), riding: this.ride?.kind ?? null, hint,
+      near: near instanceof Ride ? near.kind : near, riding: this.ride?.kind ?? null, hint,
       ready: this.city.ready, players: this.link.live ? this.link.guests.count + 1 : 0,
-      chess: this.playing ? this.match.status : null, over: this.playing && this.match.over,
+      chess: this.playing ? this.match.status : null,
     };
   }
 
@@ -169,7 +164,7 @@ export class Game {
     }
     const near = this.near();
     if (near === 'chess') this.sitDown();
-    else if (near) this.mount(this.closest()!);
+    else if (near) this.mount(near);
   }
 
   /** Swings the sword on foot, or jumps on a ride. */
@@ -180,10 +175,9 @@ export class Game {
 
   /** Places the camera behind the player, over the chessboard, or far away with a long lens for the isometric view. */
   aim(camera: PerspectiveCamera, time: number, dt: number): void {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const { ride } = this;
     const iso = this.iso && !this.playing;
-    this.flat += ((iso ? 1 : 0) - this.flat) * (calm ? 1 : Math.min(1, dt * 5));
+    this.flat += ((iso ? 1 : 0) - this.flat) * (CALM.matches ? 1 : Math.min(1, dt * 5));
     if (Math.abs(this.flat - (iso ? 1 : 0)) < 0.001) this.flat = iso ? 1 : 0;
     const t = this.flat;
     const free = time - this.lastDrag > 1.2;
@@ -193,7 +187,7 @@ export class Game {
       this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 1.5);
     }
     if (this.playing) {
-      this.overBoard(camera, calm ? 1 : Math.min(1, dt * 3.5));
+      this.overBoard(camera, CALM.matches ? 1 : Math.min(1, dt * 3.5));
       return;
     }
     const yaw = turnTo(this.yaw, ISO.yaw, t);
@@ -229,7 +223,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       // A dialog keeps its keys, and a button keeps those that press it.
       const at = e.target as Element;
-      if (e.metaKey || e.ctrlKey || at.closest('dialog, [role=dialog]') || (at.closest('button') && ['Space', 'Enter'].includes(e.code))) return;
+      if (e.metaKey || e.ctrlKey || document.querySelector('dialog, [role=dialog]') || (at.closest('button') && ['Space', 'Enter'].includes(e.code))) return;
       if (!e.repeat && e.code === 'Space') this.strikeOrHop();
       if (!e.repeat && e.code === 'KeyE') this.use();
       this.held.add(e.code);
@@ -299,45 +293,35 @@ export class Game {
     return this.held.has('ShiftLeft') || this.held.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.95;
   }
 
-  /** Free ride that is nearest to the hero. */
-  private closest(): Ride | null {
-    let found: Ride | null = null;
-    let nearest = Infinity;
-    for (const ride of this.rides) {
-      const distance = Math.hypot(ride.at.x - this.hero.x, ride.at.z - this.hero.z);
-      if (distance >= nearest) continue;
-      nearest = distance;
-      found = ride;
-    }
-    return nearest < ARM ? found : null;
-  }
-
-  /** Thing that the player can use from here. */
-  private near(): Mount | 'chess' | null {
+  /** Thing that the player can use from here: the nearest ride in reach, or else the chessboard. */
+  private near(): Ride | 'chess' | null {
     if (this.ride || this.playing) return null;
-    const ride = this.closest();
-    if (ride) return ride.kind;
-    const reach = BOARD.square * 4 + 3.4;
+    const far = (ride: Ride): number => apart(ride.at, this.hero);
+    const ride = this.rides.reduce((a, b) => (far(b) < far(a) ? b : a));
+    if (far(ride) < ARM) return ride;
+    const reach = BOARD.square * 4 + ARM;
     return Math.abs(this.hero.x - BOARD.x) < reach && Math.abs(this.hero.z - BOARD.z) < reach ? 'chess' : null;
   }
 
   /** Takes a place behind the white pieces. */
   private sitDown(): void {
     this.playing = true;
-    this.prey = null;
-    this.wanted = null;
     this.swing = 0;
-    this.path = findPath(this.hero, { x: BOARD.x, z: BOARD.z + BOARD.square * 4 + 1.4 }) ?? [];
+    this.send({ x: BOARD.x, z: BOARD.z + BOARD.square * 4 + 1.4 });
   }
 
   /** Gets on a ride. */
   private mount(ride: Ride): void {
     this.ride = ride;
-    this.path = [];
-    this.prey = null;
-    this.wanted = null;
     this.swing = 0;
     this.yaw = ride.heading;
+    this.send(null);
+  }
+
+  /** Sends the hero to a point, and to the pawn or the ride that stands there; without a point he stops. */
+  private send(to: Point | null, target: Rival | Ride | null = null): void {
+    this.target = target;
+    this.path = (to && findPath(this.hero, to)) ?? [];
   }
 
   /** Gets off on a free side of the ride. */
@@ -382,26 +366,23 @@ export class Game {
     const way = new Vector2();
     let speed = this.hurry() ? RUN : WALK;
     if (right || forward) {
-      this.path = [];
-      this.prey = null;
-      this.wanted = null;
+      this.send(null);
       const { sin, cos } = { sin: Math.sin(this.yaw), cos: Math.cos(this.yaw) };
       way.set(sin * forward - cos * right, cos * forward + sin * right);
       speed *= Math.min(1, way.length());
       way.normalize();
     } else {
-      if (this.prey) {
-        const p = this.prey.walker.at;
+      const { target } = this;
+      if (target instanceof Ride) {
+        if (apart(target.at, hero) < ARM - 0.6) return this.mount(target);
+      } else if (target) {
+        const p = target.walker.at;
         const goal = this.path.at(-1);
-        if (this.prey.burst) this.prey = null;
-        if (!this.prey || p.distanceTo(hero) < REACH - 0.7) this.path = [];
-        else if (!goal || Math.hypot(goal.x - p.x, goal.z - p.z) > 1) this.path = findPath(hero, p) ?? [];
+        if (target.burst) this.send(null);
+        else if (p.distanceTo(hero) < REACH - 0.7) this.path = [];
+        else if (!goal || apart(goal, p) > 1) this.send(p, target);
       }
-      if (this.wanted && Math.hypot(this.wanted.at.x - hero.x, this.wanted.at.z - hero.z) < ARM - 0.6) {
-        this.mount(this.wanted);
-        return;
-      }
-      while (this.path.length && Math.hypot(this.path[0].x - hero.x, this.path[0].z - hero.z) < 0.35) this.path.shift();
+      while (this.path.length && apart(this.path[0], hero) < 0.35) this.path.shift();
       if (this.path.length) {
         way.set(this.path[0].x - hero.x, this.path[0].z - hero.z).normalize();
         speed = Math.max(speed, 8.5);
@@ -453,8 +434,7 @@ export class Game {
 
   /** Advances the sword and knocks a pawn apart when the blade comes down. */
   private strike(dt: number): void {
-    for (const rival of this.rivals) if (rival.burst) rival.burst += dt;
-    const flat = (rival: Rival): number => Math.hypot(rival.walker.at.x - this.hero.x, rival.walker.at.z - this.hero.z);
+    const flat = (rival: Rival): number => apart(rival.walker.at, this.hero);
     const inReach = (rival: Rival, reach: number): boolean => !rival.burst && flat(rival) < reach;
     if (this.ride && Math.abs(this.ride.speed) > 4) {
       // A fast ride needs no sword.
@@ -503,8 +483,7 @@ export class Game {
     const toGround = way.y < 0 ? (0.1 - from.y) / way.y : Infinity;
     const reach = Math.min(toGround, 4000);
     const hit = this.city.castRay(from, way, reach);
-    this.prey = null;
-    this.wanted = null;
+    this.target = null;
     // A finger covers about a twentieth of the screen, so the target grows with distance.
     const finger = Math.tan((fov * Math.PI) / 360) * 0.1;
     let nearest = Infinity;
@@ -516,18 +495,11 @@ export class Game {
       nearest = miss;
       return true;
     };
-    for (const rival of this.rivals) if (!rival.burst && aimsAt(rival.walker.at, 1.4, 1)) this.prey = rival;
-    for (const ride of this.rides) {
-      if (!aimsAt(ride.at, 1, 1)) continue;
-      this.prey = null;
-      this.wanted = ride;
-    }
-    if (this.wanted) {
-      this.path = findPath(this.hero, this.wanted.at) ?? [];
-      return;
-    }
-    if (this.prey || (hit === reach && toGround > 4000)) return;
+    for (const rival of this.rivals) if (!rival.burst && aimsAt(rival.walker.at, 1.4, 1)) this.target = rival;
+    for (const ride of this.rides) if (aimsAt(ride.at, 1, 1)) this.target = ride;
+    if (this.target instanceof Ride) this.send(this.target.at, this.target);
+    if (this.target || (hit === reach && toGround > 4000)) return;
     const p = { x: from.x + way.x * hit, z: from.z + way.z * hit };
-    this.path = findPath(this.hero, hit === reach && isFree(p) ? p : nearestFree(p)) ?? [];
+    this.send(nearestFree(p));
   }
 }

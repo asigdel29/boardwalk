@@ -153,12 +153,12 @@ const airport: Builder = (k) => {
     k.tube([0, 16.9, 0], 2.6, 3.2, 0.4, P.frieze, 1, 8);
     k.teeth([0, 17.3, 0], 4.2, 4.2, 0.6);
     k.beam([0, 17.3, 0], [0, 21, 0], 0.06, P.plain, 0.02, 5);
-    k.ball([0, 21, 0], 0.18, P.plain, 0.02, 1, undefined, 8);
+    k.ball([0, 21, 0], 0.18, P.plain, 0.02, 1, 8);
     door(k, 0, 0.2, 3.1, 1.2, 2.1);
   });
   // Hangar with a barrel roof.
   k.place(13, 0, 0, 3, () => {
-    k.reshape((c) => c.plate([0, 0, 0], [[-3.6, 0], [3.6, 0], ...Array.from({ length: 9 }, (_, i): Corner => [Math.cos((i * Math.PI) / 8) * 3.6, 1.6 + Math.sin((i * Math.PI) / 8) * 2.6])], 5, P.siding, 1), (g) => g);
+    k.plate([0, 0, 0], [[-3.6, 0], [3.6, 0], ...Array.from({ length: 9 }, (_, i): Corner => [Math.cos((i * Math.PI) / 8) * 3.6, 1.6 + Math.sin((i * Math.PI) / 8) * 2.6])], 5, P.siding, 1);
     k.box([0, 0, 2.5], [5.6, 2.9, 0.12], P.metal, 0.03);
     for (const x of [-1.4, 1.4]) k.box([x, 0, 2.62], [2.6, 2.8, 0.1], P.metal, 1);
   });
@@ -179,8 +179,8 @@ function tent(k: Kit, x: number, z: number, size: number, text?: string): void {
   k.place(x, 0, z, 0, () => {
     k.tube([0, 0, 0], size, size, 2.2, P.stripes, 1, 16);
     k.tube([0, 2.2, 0], 0.05, size * 1.2, size * 1.1, P.stripes, 1, 16);
-    for (const [bx, bz] of around(16, size * 1.16)) k.ball([bx, 2.1, bz], size * 0.2, P.plain, bx * bz > 0 ? 1 : 0.02, 1, undefined, 7);
-    k.ball([0, 2.3 + size * 1.1, 0], 0.2, P.plain, 1, 1, undefined, 8);
+    for (const [bx, bz] of around(16, size * 1.16)) k.ball([bx, 2.1, bz], size * 0.2, P.plain, bx * bz > 0 ? 1 : 0.02, 1, 7);
+    k.ball([0, 2.3 + size * 1.1, 0], 0.2, P.plain, 1, 1, 8);
     k.arch([0, 0, size - 0.02], 1.4, 1.9, 0.2, P.plain, 0.02);
     if (text) k.sign([0, 2.6, size * 0.95], text, 2.4, 0.5);
   });
@@ -208,7 +208,7 @@ const funFair: Builder = (k) => {
     k.tube([0, 0.6, 0], 1, 1.2, 3.8, P.fluted, 1, 16);
     k.tube([0, 4.2, 0], 5.4, 5.4, 0.5, P.frieze, 1, 28);
     k.tube([0, 4.7, 0], 0.2, 5.5, 2.4, P.stripes, 1, 28);
-    for (const [x, z] of around(20, 5.35)) k.ball([x, 4.2, z], 0.26, P.plain, Math.round(x * 3) % 2 ? 1 : 0.02, 1, undefined, 8);
+    for (const [x, z] of around(20, 5.35)) k.ball([x, 4.2, z], 0.26, P.plain, Math.round(x * 3) % 2 ? 1 : 0.02, 1, 8);
     for (const [i, [x, z]] of around(10, 3.8).entries()) {
       k.tube([x, 0.6, z], 0.05, 0.05, 3.6, P.plain, 0.02, 6);
       chessPiece(k, 'knight', [x, 1.1 + (i % 3) * 0.3, z], 0.36, i % 2 === 0);
@@ -245,7 +245,7 @@ const funFair: Builder = (k) => {
   for (let i = 0; i < 7; i++) bench(k, -2 + (i % 4) * 2.4, i < 4 ? -1.4 : 4);
   for (const x of [-1.5, 3.5]) {
     k.loosely(() => {
-      for (let i = 0; i < 6; i++) k.ball([x + Math.sin(i * 2) * 0.4, 2.4 + (i % 3) * 0.36, 11 + Math.cos(i * 2) * 0.4], 0.26, P.plain, i % 2 ? 1 : 0.02, 1.15, undefined, 9);
+      for (let i = 0; i < 6; i++) k.ball([x + Math.sin(i * 2) * 0.4, 2.4 + (i % 3) * 0.36, 11 + Math.cos(i * 2) * 0.4], 0.26, P.plain, i % 2 ? 1 : 0.02, 1.15, 9);
       for (let i = 0; i < 6; i++) k.beam([x, 0.8, 11], [x + Math.sin(i * 2) * 0.4, 2.2 + (i % 3) * 0.36, 11 + Math.cos(i * 2) * 0.4], 0.012, P.plain, 0.02, 3);
       k.box([x, 0, 11], [0.8, 0.8, 0.6], P.stripes, 1);
     });
@@ -262,7 +262,7 @@ const baseball: Builder = (k) => {
     k.turned([0, 0.03, -4], [[0.9, 0], [0.4, 0.16], [0, 0.18]], P.dirt, 1, 12);
     for (const s of [-1, 1]) k.beam([0, 0.08, 0.6], [s * 7.4, 0.08, -6.8], 0.05, P.plain, 1, 4);
   });
-  for (const s of [-1, 1]) k.place(s * 4.4, 0, 7.4, 0, () => mesh(k, 0, 0, 6.4, 3));
+  for (const s of [-1, 1]) mesh(k, s * 4.4, 7.4, 6.4, 3);
   k.place(-6.2, 0, 2.8, 1, () => stand(k, 6, 4));
   k.place(6.2, 0, 2.8, 3, () => stand(k, 6, 4));
   // Scoreboard that shows a chess result.
@@ -271,7 +271,6 @@ const baseball: Builder = (k) => {
   for (let i = 0; i < 10; i++) k.box([-2.4 + i * 0.53, 2.6 + (i % 2) * 0.8, -7.1], [0.36, 0.5, 0.06], P.checker, 1);
   clock(k, 0, 5.1, -7.1, 0.5);
   for (const x of [-7.2, 7.2]) floodlight(k, x, -7.2, 8);
-  return undefined;
 };
 
 const basketball: Builder = (k) => {
@@ -288,9 +287,8 @@ const basketball: Builder = (k) => {
     k.tube([0, 2.46, s * 2.95], 0.24, 0.15, 0.4, P.mail, 1, 10);
     k.place(s * 3.7, 0, 0, 1, () => mesh(k, 0, 0, 7.4, 2.6));
   }
-  k.ball([0.8, 0.3, 1.2], 0.17, P.stripes, 1, 1, undefined, 10);
+  k.ball([0.8, 0.3, 1.2], 0.17, P.stripes, 1, 1, 10);
   bench(k, 0, -3.75);
-  return undefined;
 };
 
 const cabin: Builder = (k, r) => {
@@ -333,7 +331,7 @@ const lodge: Builder = (k) => {
     });
     k.place(0, 0, 0, 1, () => roof(k, 6.4, 10.4, 14.4, 5.6, 0.35, P.planks, false));
     for (const x of [-1.6, 0, 1.6]) win(k, x, 7.2, 4.4, 1, 1.4);
-    k.place(0, 3.5, 4.9, 0, () => balustrade(k, 0, 0, 0, 12));
+    balustrade(k, 0, 3.5, 4.9, 12);
     k.sign([0, 5.9, 4.6], 'ROYAL LODGE', 4.4, 0.6);
     // Crossed antlers under the ridge.
     for (const s of [-1, 1]) {
@@ -349,7 +347,7 @@ const lodge: Builder = (k) => {
   for (const s of [-1, 1]) {
     tree(k, s * 6.4, 5.6, 1.5);
     tree(k, s * 6.9, -6.8, 1.7);
-    k.place(s * 3.6, 0, 5.6, 0, () => bench(k, 0, 0));
+    bench(k, s * 3.6, 5.6);
   }
   for (let i = 0; i < 4; i++) k.box([0, 0, 3.4 + i * 0.4], [3.4, 0.5 - i * 0.12, 0.4]);
   return [[12.6, 8.6, 9, 0, -2]];
@@ -397,7 +395,6 @@ const football: Builder = (k) => {
     k.place(s * 6.5, 0, 0, s > 0 ? 3 : 1, () => stand(k, 12, 3));
     for (const z of [-7.2, 7.2]) floodlight(k, s * 7.3, z, 9);
   }
-  return undefined;
 };
 
 const stadium: Builder = (k) => {
@@ -536,8 +533,7 @@ const playground: Builder = (k) => {
     tree(k, s * 6.8, -6.9, 1.3);
     bench(k, s * 6.6, 6.8);
   }
-  k.place(0, 0, 7.6, 0, () => pickets(k, 0, 15, 3));
-  return undefined;
+  pickets(k, 7.6, 15, 3);
 };
 
 const playgroundSmall: Builder = (k) => {
@@ -547,7 +543,6 @@ const playgroundSmall: Builder = (k) => {
   swings(k, 1.6, 2);
   sandPit(k, 2.1, -2, 2);
   bench(k, -2.6, 3.3);
-  return undefined;
 };
 
 const garage: Builder = (k) => {
@@ -578,7 +573,7 @@ const garage: Builder = (k) => {
   // Pump, tyres, drums and a spare exhaust.
   k.loosely(() => {
     k.box([3.2, 0.1, 2.8], [0.6, 1.5, 0.45], P.stripes, 1);
-    k.ball([3.2, 1.95, 2.8], 0.34, P.plain, 1, 1, undefined, 12);
+    k.ball([3.2, 1.95, 2.8], 0.34, P.plain, 1, 1, 12);
     k.round([3.2, 1.3, 3.04], 0.18, 0.05, 'z', P.plain, 0.02, 12);
     for (let i = 0; i < 6; i++) k.beam([3.5 + Math.sin(i * 0.5) * 0.16, 1.3 - i * 0.18, 2.8], [3.5 + Math.sin(i * 0.5 + 0.5) * 0.16, 1.12 - i * 0.18, 2.8], 0.03, P.plain, 0.02, 4);
   });
@@ -592,7 +587,7 @@ const garage: Builder = (k) => {
 const track: Builder = (k, r, lot) => {
   const from = (lot.y - TRACK.from) * TILE;
   const side = (x: number): number => Math.min(1, Math.max(0, (3.6 - Math.abs(x)) / 0.9));
-  k.ground([0, 0.01, 0], TILE, TILE, 0.4, (x, z) => trackHeight(from + z + TILE / 2) * side(x), P.dirt, 1);
+  k.ground([0, 0.01, 0], TILE, TILE, 0.4, (x, z) => trackHeight(from + z + TILE / 2) * side(x), P.dirt);
   k.box([0, -3, 0], [TILE, 3, TILE], P.dirt, 1);
   for (const s of [-1, 1]) {
     // Tyre walls and hay bales along the edges, with gaps for walkers.
@@ -607,7 +602,7 @@ const track: Builder = (k, r, lot) => {
       k.plate([s * 3.95 - s * 0.5, 2.2, 2], [[-0.5, -0.4], [0.5, -0.4], [0.5, 0.4], [-0.5, 0.4]], 0.03, P.checker, 1);
     });
   }
-  if (lot.y !== TRACK.from && lot.y !== TRACK.to) return undefined;
+  if (lot.y !== TRACK.from && lot.y !== TRACK.to) return;
   const z = lot.y === TRACK.from ? -3.4 : 3.4;
   for (const s of [-1, 1]) {
     k.box([s * 3.6, 0, z], [0.5, 4.4, 0.5], P.checker, 1);
@@ -616,7 +611,6 @@ const track: Builder = (k, r, lot) => {
   k.loosely(() => {
     for (const turn of [0, 2]) k.place(0, 3.6, z, turn, () => k.sign([0, 0, 0.1], 'DIRT MILE', 6.8, 0.9));
   });
-  return undefined;
 };
 
 /** Public square with the giant board; its sides follow the compass, with the white pieces in the south. */
@@ -643,7 +637,7 @@ const chessSquare: Builder = (k) => {
     });
   }
   k.place(-11, 0, 0, 1, () => stand(k, 14, 2));
-  for (const x of [-6, 0, 6]) k.place(x, 0, -11, 0, () => bench(k, 0, 0));
+  for (const x of [-6, 0, 6]) bench(k, x, -11);
   for (const s of [-1, 1]) {
     topiary(k, 10.9, s * 7.4, 1.2);
     flowers(k, s * 5.4, 11, 4, 1);
@@ -659,7 +653,6 @@ const chessSquare: Builder = (k) => {
     });
     for (const turn of [0, 2]) k.place(0, 3.1, 0, turn, () => k.sign([0, 0, 0.06], 'THE SQUARE', 5, 0.8));
   });
-  return undefined;
 };
 
 /** Poster on posts with a catwalk and lamps, front to +z. */

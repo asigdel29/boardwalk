@@ -1,11 +1,10 @@
 // Everything that moves without the player: people on the streets, traffic, trains, boats, smoke and birds.
-import { InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from 'three/webgpu';
-import type { BufferGeometry } from 'three/webgpu';
-import { COLS, DEPTH, FAIR, KERB, centre, isStreet } from './city';
+import { Matrix4, Mesh, Object3D, Vector3 } from 'three/webgpu';
+import { FAIR, KERB, LOTS, apart, centre, isStreet, turnTo } from './city';
 import type { Point } from './city';
-import { Kit, P } from './kit';
-import type { Corner } from './kit';
-import { inkMaterial } from './surface';
+import { P, solid } from './kit';
+import type { Corner, Kit } from './kit';
+import { inkMaterial, instances } from './surface';
 
 /** Follows the streets at a fixed distance to the right of the centre line. */
 export class StreetWalker {
@@ -72,17 +71,9 @@ export class StreetWalker {
   }
 }
 
-/** Turns an angle toward another one by the shorter way. */
-export function turnTo(from: number, to: number, amount: number): number {
-  const gap = Math.atan2(Math.sin(to - from), Math.cos(to - from));
-  return from + gap * Math.min(1, amount);
-}
-
 /** Every street tile on the map. */
 export function allStreets(): [number, number][] {
-  const all: [number, number][] = [];
-  for (let y = 0; y < DEPTH; y++) for (let x = 0; x < COLS; x++) if (isStreet(x, y)) all.push([x, y]);
-  return all;
+  return LOTS.filter(({ x, y }) => isStreet(x, y)).map(({ x, y }) => [x, y]);
 }
 
 /** Street tiles spread over the map, to start walkers on. */
@@ -108,7 +99,7 @@ function bodywork(k: Kit, van: boolean, coat: number, trim: number): void {
     k.round([s * 0.98, 1.38, start], 0.1, 0.04, 'z', P.steel, 1, 10);
   }
   k.tube([0, low, 1.98], 0.03, 0.07, 0.14, P.steel, trim, 8);
-  k.ball([0, low + 0.18, 1.98], 0.055, P.steel, trim, 1, undefined, 8);
+  k.ball([0, low + 0.18, 1.98], 0.055, P.steel, trim, 1, 8);
   for (const z of [2.36, -2.32]) k.box([0, 0.42, z], [0.52, 0.16, 0.02], P.plain, 1);
   // Spare wheel on the tail.
   k.round([0, 0.86, -2.28], 0.36, 0.16, 'z', P.plain, 0.02, 18);
@@ -135,10 +126,9 @@ function bodywork(k: Kit, van: boolean, coat: number, trim: number): void {
 }
 
 /** Car body of the 1940s; black cars are the taxis of the other side, and every third car is a van. */
-function carGeometry(black: boolean, van: boolean): BufferGeometry {
+function car(k: Kit, black: boolean, van: boolean): void {
   const coat = black ? 0.03 : 1;
   const trim = black ? 1 : 0.03;
-  const k = new Kit();
   // The side view is drawn along x and then turned, so that the car looks to +z.
   const side: Corner[] = van
     ? [[-2.1, 0.45], [2.1, 0.45], [2.15, 0.8], [2, 1.1], [1.2, 1.22], [0.75, 2], [0.5, 2.2], [-2, 2.25], [-2.15, 2]]
@@ -166,7 +156,7 @@ function carGeometry(black: boolean, van: boolean): BufferGeometry {
       k.round([x * 1.2, 0.4, z], 0.22, 0.08, 'x', P.plain, 1, 14);
       k.round([x * 1.24, 0.4, z], 0.07, 0.06, 'x', P.plain, 0.02, 8);
     }
-    k.ball([x * 0.72, 0.95, 2.02], 0.2, P.steel, coat, 1, undefined, 12);
+    k.ball([x * 0.72, 0.95, 2.02], 0.2, P.steel, coat, 1, 12);
     k.round([x * 0.72, 0.95, 2.2], 0.15, 0.06, 'z', P.plain, 1, 14);
     k.round([x * 0.8, 0.72, -2.16], 0.09, 0.06, 'z', P.plain, trim, 8);
   }
@@ -183,7 +173,6 @@ function carGeometry(black: boolean, van: boolean): BufferGeometry {
   if (!van) k.reshape((c) => c.box([0, 0, 0], [1.1, 0.48, 0.06], P.plain, 0.02), (g) => g.rotateX(0.77).translate(0, 1.33, -1.75));
   if (!van) for (const turn of [0, Math.PI]) k.reshape((c) => c.sign([0, 2, 0.04], 'TAXI', 0.8, 0.3, !black), (g) => g.rotateY(turn).translate(0, 0, -0.35));
   bodywork(k, van, coat, trim);
-  return k.merge();
 }
 
 /** Cars that follow the streets and stop for anything in front of them. */
@@ -192,15 +181,11 @@ export class Traffic {
   readonly node = new Object3D();
   private readonly cars = streetTiles(40, 5).map((tile) => new StreetWalker(tile, 7, 1.7));
   /** Four models: white taxi, black taxi, white van, black van. */
-  private readonly meshes = [0, 1, 2, 3].map((i) => new InstancedMesh(carGeometry(i % 2 === 1, i > 1), inkMaterial, 10));
+  private readonly meshes = [0, 1, 2, 3].map((i) => instances(solid((k) => car(k, i % 2 === 1, i > 1)), 10));
   private readonly matrix = new Matrix4();
 
   constructor() {
-    for (const mesh of this.meshes) {
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      this.node.add(mesh);
-    }
+    this.node.add(...this.meshes);
   }
 
   /**
@@ -219,7 +204,7 @@ export class Traffic {
       };
       const queue = this.cars.some((o) => o !== car && Math.cos(o.heading - car.heading) > 0.7 && ahead(o.at, 6));
       car.step(dt, queue || ahead(hero, 6));
-      if ((eye.y < 8 && Math.hypot(car.at.x - eye.x, car.at.z - eye.z) < 4.5) || !sees(car.at, 3)) return;
+      if ((eye.y < 8 && apart(car.at, eye) < 4.5) || !sees(car.at, 3)) return;
       const mesh = this.meshes[i % 4];
       mesh.setMatrixAt(mesh.count++, this.matrix.makeRotationY(car.heading).setPosition(car.at));
     });
@@ -229,12 +214,7 @@ export class Traffic {
 
 /** Mesh with the shared material and shadows on. */
 function prop(draw: (k: Kit) => void): Mesh {
-  const k = new Kit();
-  draw(k);
-  const mesh = new Mesh(k.merge(), inkMaterial);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  return Object.assign(new Mesh(solid(draw), inkMaterial), { castShadow: true, receiveShadow: true });
 }
 
 /** Number of smoke puffs over each chimney, and of gulls over the harbour. */
@@ -303,7 +283,7 @@ export class Scenery {
     k.box([0, 0.55, -3.5], [4.6, 0.12, 1.2], P.stripes, 1);
     k.plate([0, 0, 0], [[-0.08, 0.6], [0.08, 0.6], [0.08, 2], [-0.08, 2]], 0.1, P.plain, 1);
     k.box([0, 0.7, -3.5], [0.12, 1.5, 1.1], P.checker, 1);
-    k.ball([0, 1.5, -0.2], 0.34, P.plain, 1, 1, undefined, 12);
+    k.ball([0, 1.5, -0.2], 0.34, P.plain, 1, 1, 12);
     k.box([0, 1.5, 0.1], [0.5, 0.16, 0.2], P.plain, 0.02);
     k.round([0, 0.6, 4.1], 0.22, 0.4, 'z', P.plain, 0.02, 10);
     k.box([0, -0.9, 4.25], [0.22, 3, 0.06], P.plain, 1);
@@ -340,8 +320,10 @@ export class Scenery {
     k.box([0, -3.5, 0], [1.5, 1.1, 1.5], P.planks, 1);
     k.box([0, -2.5, 0], [1.7, 0.16, 1.7], P.plain, 0.02);
   });
-  private readonly gulls = new InstancedMesh(gullGeometry(), inkMaterial, GULLS);
-  private readonly smoke: InstancedMesh;
+  private readonly gulls = instances(solid(gull), GULLS, false);
+  private readonly smoke = instances(solid((k) => {
+    for (const [x, y, z, r] of [[0, 0, 0, 0.5], [0.42, 0.12, 0.1, 0.36], [-0.38, 0.1, -0.1, 0.34], [0.05, 0.36, 0.05, 0.36]]) k.ball([x, y, z], r, P.plain, 1, 0.9, 10, 1);
+  }), MOUTHS * PUFFS, false);
   private readonly matrix = new Matrix4();
 
   /** Wheel of the fun fair with its cabins, which hang from the rim. */
@@ -352,33 +334,25 @@ export class Scenery {
       for (let i = 0; i < CABINS; i++) {
         const a = (i / CABINS) * Math.PI * 2;
         k.beam([0, 0, z], [Math.sin(a) * 7.4, Math.cos(a) * 7.4, z], 0.07, P.plain, 1, 5);
-        k.ball([Math.sin(a + 0.2) * 7.4, Math.cos(a + 0.2) * 7.4, z], 0.2, P.plain, 1, 1, undefined, 8);
+        k.ball([Math.sin(a + 0.2) * 7.4, Math.cos(a + 0.2) * 7.4, z], 0.2, P.plain, 1, 1, 8);
       }
     }
     k.round([0, 0, 0], 0.7, 3.4, 'z', P.checker, 1, 18);
   });
-  private readonly cabins: InstancedMesh;
+  private readonly cabins = instances(solid((k) => {
+    k.turned([0, -2, 0], [[0.5, 0], [0.85, 0.3], [0.85, 0.8], [0.8, 0.8], [0.6, 0.3]], P.checker, 1, 14);
+    k.tube([0, -0.5, 0], 0.1, 1, 0.5, P.stripes, 1, 14);
+    k.tube([0, -1.3, 0], 0.04, 0.04, 1.3, P.plain, 0.02, 5);
+  }), CABINS);
   private readonly hub: Vector3;
 
   constructor(private readonly chimneys: Vector3[]) {
-    const cabin = new Kit();
-    cabin.turned([0, -2, 0], [[0.5, 0], [0.85, 0.3], [0.85, 0.8], [0.8, 0.8], [0.6, 0.3]], P.checker, 1, 14);
-    cabin.tube([0, -0.5, 0], 0.1, 1, 0.5, P.stripes, 1, 14);
-    cabin.tube([0, -1.3, 0], 0.04, 0.04, 1.3, P.plain, 0.02, 5);
-    this.cabins = new InstancedMesh(cabin.merge(), inkMaterial, CABINS);
-    this.cabins.frustumCulled = false;
-    this.cabins.castShadow = true;
     // The lot turns as a whole, so the hub turns with it.
     const [x, y, z] = FAIR.hub;
     const turn = new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), (FAIR.turns * Math.PI) / 2);
     this.hub = new Vector3(FAIR.x + turn.x, turn.y + KERB, FAIR.z + turn.z);
     this.wheel.position.copy(this.hub);
     this.node.add(this.wheel, this.cabins);
-    const k = new Kit();
-    for (const [x, y, z, r] of [[0, 0, 0, 0.5], [0.42, 0.12, 0.1, 0.36], [-0.38, 0.1, -0.1, 0.34], [0.05, 0.36, 0.05, 0.36]]) k.ball([x, y, z], r, P.plain, 1, 0.9, 1, 10);
-    this.smoke = new InstancedMesh(k.merge(), inkMaterial, MOUTHS * PUFFS);
-    this.smoke.frustumCulled = false;
-    this.gulls.frustumCulled = false;
     this.node.add(this.train, this.plane, this.balloon, this.smoke, this.gulls, ...this.boats);
   }
 
@@ -433,13 +407,11 @@ export class Scenery {
 }
 
 /** Gull with raised wings; a change of its height makes the wings beat. */
-function gullGeometry(): BufferGeometry {
-  const k = new Kit();
-  k.reshape((c) => c.ball([0, 0, 0], 0.16, P.plain, 1, 1, undefined, 8), (g) => g.scale(1, 1, 2.2));
+function gull(k: Kit): void {
+  k.reshape((c) => c.ball([0, 0, 0], 0.16, P.plain, 1, 1, 8), (g) => g.scale(1, 1, 2.2));
   k.tube([0, -0.03, 0.42], 0.01, 0.05, 0.14, P.plain, 0.02, 5);
   for (const s of [-1, 1]) {
     k.beam([s * 0.1, 0.05, 0.05], [s * 0.55, 0.4, 0.08], 0.07, P.plain, 1, 5);
     k.beam([s * 0.55, 0.4, 0.08], [s * 1.15, 0.28, -0.12], 0.05, P.plain, 0.5, 5);
   }
-  return k.merge();
 }

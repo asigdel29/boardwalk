@@ -1,31 +1,33 @@
 // Surface engraving: one procedural material that draws every pattern of the world from a few numbers per vertex.
-import { MeshLambertNodeMaterial, Vector3 } from 'three/webgpu';
-import * as TSL from 'three/tsl';
+import { InstancedMesh, MeshLambertNodeMaterial, Vector3 } from 'three/webgpu';
+import type { BufferGeometry } from 'three/webgpu';
+import {
+  Fn, If, abs, attribute, clamp, diffuseColor, exp2, float, floor, fract, log2, fwidth, length, max, min, mix, mod, mx_noise_float, normalGeometry, normalView, positionGeometry,
+  renderGroup, select, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3,
+} from 'three/tsl';
 import { P } from './kit';
+import type { Kit } from './kit';
 import { signTexture } from './signs';
 
 // TSL node types change between releases and add nothing here, so shader values are untyped.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Node = any;
 
-const {
-  Fn, If, abs, attribute, clamp, exp2, float, floor, fract, log2, fwidth, length, max, min, mix, mod, mx_noise_float, normalGeometry, normalView, positionGeometry,
-  select, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3,
-} = TSL as Node;
+/** Value that all objects share; the GPU gets it once for each pass and not for each object. */
+const shared = (value: number | Vector3): Node => (uniform as Node)(value).setGroup(renderGroup);
 
 /** Clock for the water pattern, in seconds; it moves in steps, as a 1988 machine would. */
-export const inkTime = uniform(0);
+export const inkTime = shared(0);
 
 /** Camera data for the small-part filter and the view hole; the ink pass updates it. */
 export const view = {
   /** Camera position in world coordinates. */
-  eye: uniform(new Vector3()),
+  eye: shared(new Vector3()),
   /** Size of a picture pixel, in metres, at a distance of one metre. */
-  pixel: uniform(0.001),
+  pixel: shared(0.001),
   /** Factor on the pixel size for the choice of details; slow devices use a higher one and draw less. */
-  thrift: uniform(1),
+  thrift: shared(1),
   /** Breast of the hero in world coordinates; props on the way from the camera to this point disappear. */
-  hero: uniform(new Vector3()),
+  hero: shared(new Vector3()),
 };
 
 /** Repeatable noise in [0, 1) for a pattern cell. */
@@ -45,7 +47,7 @@ const flecks = (p: Node, width: Node, size: [number, number], density: number): 
   const c = p.div(vec2(...size));
   const w = width.div(vec2(...size));
   const cell = floor(c);
-  const f = fract(c);
+  const f: Node = fract(c);
   const noise = cellNoise(cell);
   const dash = step(abs(f.y.sub(0.5)), max(0.1, w.y.mul(0.5)))
     .mul(step(f.x, noise.mul(7.3).fract().mul(0.6).add(0.3)))
@@ -87,9 +89,6 @@ const glass = (q: Node, n: Node, half: number, top: number): Node => {
         select(n.lessThan(0.86), max(plant, shine), room))));
 };
 
-/** Letters of a sign at the current texture coordinate, 1 on a letter; call it outside of branches. */
-const lettering = (): Node => smoothstep(0.35, 0.6, texture(signTexture, uv()).x).toVar();
-
 /** Draws the surface tone, from 0 for ink to 1 for paper. */
 const engrave = (): Node => {
   const ink: Node = attribute('ink', 'vec4');
@@ -103,7 +102,8 @@ const engrave = (): Node => {
   const gpx: Node = max(gw.x, gw.y).toVar();
   const body: Node = positionGeometry;
   const bpx: Node = length(fwidth(body)).toVar();
-  const letters: Node = lettering();
+  // Letters of a sign, 1 on a letter; a texture must be read outside of the branches.
+  const letters: Node = smoothstep(0.35, 0.6, texture(signTexture, p).x).toVar();
   const out: Node = tone.toVar();
   const is = (id: number): Node => kind.equal(id);
   // Grime gathers where a wall meets the ground.
@@ -207,8 +207,8 @@ const engrave = (): Node => {
     const size = select(tone.lessThan(0.6), float(1), float(2)).toVar();
     const c = ground.div(size);
     const cw = gw.div(size);
-    const cell = floor(c);
-    const f = fract(c);
+    const cell: Node = floor(c);
+    const f: Node = fract(c);
     const odd = mod(cell.x.add(cell.y), 2);
     const n = cellNoise(cell);
     const lines = max(rule(c.x, cw.x), rule(c.y, cw.y));
@@ -277,7 +277,7 @@ const engrave = (): Node => {
     const fine = mix(float(1).sub(marks), marks, fold);
     out.assign(tone.mul(mix(fine, float(1).sub(smoothstep(0.2, 0.95, shade).mul(0.75)), smoothstep(0.1, 0.2, bpx))));
   }).ElseIf(is(P.checker), () => {
-    const c = floor(p.div(0.4).add(0.001));
+    const c: Node = floor(p.div(0.4).add(0.001));
     out.assign(mix(mod(c.x.add(c.y), 2), 0.5, smoothstep(0.35, 0.7, max(w.x, w.y).div(0.4))));
   }).ElseIf(is(P.frieze), () => {
     // Groups of three bars between rosettes, over a row of dentils.
@@ -317,7 +317,7 @@ const engrave = (): Node => {
     const jar = step(length(q.sub(vec2(0, 0.17)).mul(vec2(1, 0.8))), 0.12).add(step(abs(q.x), 0.05).mul(within(q.y, 0.25, 0.34)));
     const pack = step(abs(q.x), 0.14).mul(within(q.y, 0.06, n.mul(0.2).add(0.2))).mul(step(0.02, abs(q.y.sub(0.2))));
     const cone = step(abs(q.x), float(0.4).sub(q.y).mul(0.4)).mul(within(q.y, 0.06, 0.4));
-    const item = select(n.lessThan(0.28), jar, select(n.lessThan(0.6), pack, select(n.lessThan(0.82), cone, float(0))));
+    const item: Node = select(n.lessThan(0.28), jar, select(n.lessThan(0.6), pack, select(n.lessThan(0.82), cone, float(0))));
     const shelf = step(q.y, 0.05);
     const slant = fract(p.x.add(p.y).mul(0.5));
     const shine = within(slant, 0.1, 0.15);
@@ -333,7 +333,7 @@ const engrave = (): Node => {
   }).ElseIf(is(P.metal), () => {
     const c = p.div(1.2);
     const lines = max(rule(c.x, w.x.div(1.2)), rule(c.y, w.y.div(1.2)));
-    const f = fract(c).mul(1.2);
+    const f: Node = fract(c).mul(1.2);
     const inner = min(min(f.x, float(1.2).sub(f.x)), min(f.y, float(1.2).sub(f.y)));
     const stud = fract(p.div(0.3)).sub(0.5).mul(0.3);
     const rivet = step(length(stud), 0.035).mul(step(inner, 0.2));
@@ -364,27 +364,44 @@ const engrave = (): Node => {
   return vec3(clamp(out, 0, 1));
 };
 
-/** White letters shine by themselves, so that shop signs stay legible in the shade. */
-const glow = (): Node => {
-  const ink: Node = attribute('ink', 'vec4');
-  const letters: Node = lettering();
-  return vec3(select(ink.x.mul(64).round().equal(P.sign).and(ink.y.lessThan(0.5)), letters, 0));
-};
+/** Material with the engraving as its colour; the gain is a factor on the brightness. */
+function engraved(gain: number): MeshLambertNodeMaterial {
+  const material = new MeshLambertNodeMaterial();
+  // The shadow pass needs only the form, so its shader leaves out the patterns.
+  material.colorNode = Fn((builder: Node) => (builder.material.isShadowPassMaterial ? vec3(1) : engrave().mul(gain)))();
+  // White letters shine by themselves, so that shop signs stay legible in the shade.
+  material.emissiveNode = Fn(() => {
+    const ink: Node = attribute('ink', 'vec4');
+    return select(ink.x.mul(64).round().equal(P.sign).and(ink.y.lessThan(0.5)), diffuseColor.rgb.div(gain), vec3(0));
+  })();
+  return material;
+}
 
-/** Material for everything that moves. */
-export const inkMaterial = new MeshLambertNodeMaterial();
-// More than full white keeps the figures brighter than the walls behind them.
-inkMaterial.colorNode = Fn(() => engrave().mul(1.35))();
-inkMaterial.emissiveNode = Fn(() => glow())();
+/** Material for everything that moves; more than full white keeps the figures brighter than the walls behind them. */
+export const inkMaterial = engraved(1.35);
+
+/** Frame around a square: the distance to the middle of its sides, and the width and height of a side. */
+export function outline(k: Kit, reach: number, w: number, h: number): void {
+  const length = reach * 2 + w;
+  for (const s of [-1, 1]) {
+    k.box([s * reach, 0, 0], [w, h, length], P.checker, 1);
+    k.box([0, 0, s * reach], [length, h, w], P.checker, 1);
+  }
+}
+
+/** Mesh for many copies of one form that moves; it is always drawn, because its owner leaves out the copies that nobody sees. */
+export function instances(form: BufferGeometry, room: number, castShadow = true): InstancedMesh {
+  return Object.assign(new InstancedMesh(form, inkMaterial, room), { frustumCulled: false, castShadow });
+}
 
 /**
  * Material for the city. Solids that are smaller than a few pixels shrink to a point, so that distant
  * detail does not turn into noise, and loose props disappear between the camera and the hero.
  */
-export const cityMaterial = new MeshLambertNodeMaterial();
+export const cityMaterial = engraved(1);
 cityMaterial.positionNode = Fn(() => {
   const part: Node = attribute('part', 'vec4');
-  const size = length(part.xyz.sub(view.eye)).mul(view.pixel).mul(view.thrift);
+  const size: Node = length(part.xyz.sub(view.eye)).mul(view.pixel).mul(view.thrift);
   // Only a loose prop has a radius; it makes room when it stands between the camera and the hero.
   const radius = part.w;
   const way = view.hero.sub(view.eye);
@@ -394,5 +411,3 @@ cityMaterial.positionNode = Fn(() => {
   const tiny = size.greaterThan(attribute('ink', 'vec4').w).and(attribute('ink', 'vec4').w.lessThan(0.99));
   return mix(positionGeometry, part.xyz, select(tiny.or(blocks), 1, 0));
 })();
-cityMaterial.colorNode = Fn(() => engrave())();
-cityMaterial.emissiveNode = Fn(() => glow())();

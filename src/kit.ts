@@ -1,7 +1,7 @@
 // Geometry kit: builds merged meshes from simple solids that carry ink data for the shared material.
 import {
   Box3, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute,
-  LatheGeometry, Matrix4, Quaternion, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3,
+  LatheGeometry, Matrix4, PlaneGeometry, Quaternion, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { signArea } from './signs';
@@ -90,37 +90,24 @@ export class Kit {
   }
 
   /** Ground with bumps: a w by d sheet around the position that follows a height function of x and z. */
-  ground(at: Triple, w: number, d: number, steps: number, height: (x: number, z: number) => number, pattern: number, tone = 1): void {
-    const geometry = new BufferGeometry();
-    const position: number[] = [];
-    const uv: number[] = [];
-    const index: number[] = [];
-    const columns = Math.round(w / steps);
-    const rows = Math.round(d / steps);
-    for (let j = 0; j <= rows; j++) {
-      for (let i = 0; i <= columns; i++) {
-        const x = (i / columns - 0.5) * w;
-        const z = (j / rows - 0.5) * d;
-        position.push(x, height(x, z), z);
-        uv.push(x, z);
-        if (i === columns || j === rows) continue;
-        const a = j * (columns + 1) + i;
-        index.push(a, a + columns + 1, a + 1, a + 1, a + columns + 1, a + columns + 2);
-      }
+  ground(at: Triple, w: number, d: number, steps: number, height: (x: number, z: number) => number, pattern: number): void {
+    const geometry = new PlaneGeometry(w, d, Math.round(w / steps), Math.round(d / steps)).rotateX(-Math.PI / 2);
+    const { position, uv } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const [x, z] = [(uv.getX(i) - 0.5) * w, (0.5 - uv.getY(i)) * d];
+      position.setY(i, height(x, z));
+      uv.setXY(i, x, z);
     }
-    geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
-    geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-    geometry.setIndex(index);
     geometry.computeVertexNormals();
-    this.add(geometry.translate(...at), pattern, tone);
+    this.add(geometry.translate(...at), pattern, 1);
   }
 
   /** Cylinder, cone (top radius 0) or pyramid (4 sides) that stands on its position. */
-  tube(at: Triple, top: number, bottom: number, height: number, pattern: number = P.plain, tone = 1, sides = 14, id?: number): void {
+  tube(at: Triple, top: number, bottom: number, height: number, pattern: number = P.plain, tone = 1, sides = 14): void {
     const geometry = new CylinderGeometry(top, bottom, height, facets(sides, Math.max(top, bottom)));
     if (sides === 4) geometry.rotateY(Math.PI / 4);
     this.scaleUv(geometry, 2 * Math.PI * Math.max(top, bottom), height);
-    this.add(geometry.translate(at[0], at[1] + height / 2, at[2]), pattern, tone, id);
+    this.add(geometry.translate(at[0], at[1] + height / 2, at[2]), pattern, tone);
   }
 
   /** Cylinder with its middle on the position and its length along an axis: wheels, clocks and pipes. */
@@ -153,7 +140,7 @@ export class Kit {
   }
 
   /** Ball around its position; stretch changes its height. */
-  ball(at: Triple, radius: number, pattern: number = P.plain, tone = 1, stretch = 1, id?: number, sides = 14): void {
+  ball(at: Triple, radius: number, pattern: number = P.plain, tone = 1, stretch = 1, sides = 14, id?: number): void {
     const around = facets(sides, radius);
     const geometry = new SphereGeometry(radius, around, Math.ceil(around * 0.7)).scale(1, stretch, 1);
     this.scaleUv(geometry, 2 * Math.PI * radius, Math.PI * radius);
@@ -161,11 +148,11 @@ export class Kit {
   }
 
   /** Turned solid, such as a chess piece, from [radius, height] pairs listed from the bottom up. */
-  turned(at: Triple, profile: Corner[], pattern: number = P.plain, tone = 1, sides = 20, id?: number): void {
+  turned(at: Triple, profile: Corner[], pattern: number = P.plain, tone = 1, sides = 20): void {
     const widest = Math.max(...profile.map(([r]) => r));
     const geometry = new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), facets(sides, widest));
     this.scaleUv(geometry, 2 * Math.PI * widest, profile[profile.length - 1][1]);
-    this.add(geometry.translate(...at), pattern, tone, id);
+    this.add(geometry.translate(...at), pattern, tone);
   }
 
   /** Plate with a free outline in x and y, and its thickness along z around the position. */
@@ -407,4 +394,11 @@ function polygon(corners: number[], uvs: number[]): BufferGeometry {
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+/** One merged solid from a drawing. */
+export function solid(draw: (k: Kit) => void): BufferGeometry {
+  const k = new Kit();
+  draw(k);
+  return k.merge();
 }

@@ -1,9 +1,4 @@
 /* Black and white interface in the style of a 1988 desktop: menu bar, square corners, one-pixel rules. */
-@font-face {
-  font-family: ChiKareGo2;
-  src: url('/ChiKareGo2.woff2') format('woff2');
-}
-
 * { box-sizing: border-box; }
 
 html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #000; }
@@ -12,8 +7,7 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #000;
   display: flex;
   flex-direction: column;
   color: #000;
-  font: 16px/1 ChiKareGo2, monospace;
-  font-size: 24px;
+  font: 24px/1 ChiKareGo2, monospace;
   -webkit-font-smoothing: none;
   user-select: none;
   -webkit-user-select: none;
@@ -71,7 +65,7 @@ button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 .alert button:active { background: #000; color: #fff; }
 
 /* Round rectangles of the period for the controls over the picture. */
-.pad button, .status button {
+.pad button, .status button, .paper button {
   min-height: 44px;
   padding: 0 16px;
   background: #fff;
@@ -92,7 +86,7 @@ button:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 kbd { font: inherit; padding-left: 8px; }
 
 .paper { position: fixed; inset: 0; z-index: 2; touch-action: none; }
-.paper canvas { width: 100%; height: 100%; cursor: grab; image-rendering: pixelated; }
+.paper canvas { width: 100%; height: 100%; cursor: grab; }
 .paper canvas:active { cursor: grabbing; }
 .paper button {
   position: absolute;
@@ -100,10 +94,6 @@ kbd { font: inherit; padding-left: 8px; }
   bottom: max(44px, env(safe-area-inset-bottom));
   translate: -50% 0;
   min-width: 92px;
-  min-height: 44px;
-  background: #fff;
-  border: 2px solid #000;
-  border-radius: 10px;
 }
 
 .status {

@@ -1,18 +1,16 @@
 // The 1-bit look: the pass that traces ink lines and turns the frame into pure ink and paper.
-import { NearestFilter, RenderPipeline, Vector2 } from 'three/webgpu';
+import { NearestFilter, RedFormat, RenderPipeline, Vector2 } from 'three/webgpu';
 import type { PerspectiveCamera, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
-import * as TSL from 'three/tsl';
+import {
+  Fn, If, abs, attribute, cos, float, floor, fract, max, min, mix, mod, mrt, mx_noise_float, normalView, normalWorld, output, pass, positionView,
+  screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sqrt, step, uniform, vec2, vec3, vec4,
+} from 'three/tsl';
 import { view } from './surface';
 import type { Node } from './surface';
 
-const {
-  Fn, If, abs, attribute, cos, float, floor, fract, max, min, mix, mod, mrt, mx_noise_float, normalView, normalWorld, output, pass, positionView,
-  screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sqrt, step, uniform, vec2, vec3, vec4,
-} = TSL as Node;
-
 /** Ordered 2x2 threshold, the seed of the classic dither matrix. */
 const bayer2 = (a: Node): Node => {
-  const f = floor(a);
+  const f: Node = floor(a);
   return fract(f.x.div(2).add(f.y.mul(f.y).mul(0.75)));
 };
 
@@ -91,6 +89,8 @@ export class InkPass {
     const colour = scenePass.getTextureNode('output');
     const trace = scenePass.getTextureNode('trace');
     const depth = scenePass.getTextureNode('depth');
+    // The tone is one number. The format of the trace is a copy of this one, so the change comes after it.
+    colour.value.format = RedFormat;
     const SKY = 9999;
 
     // Each sample is (normal.x, normal.y, id and stroke, distance); the sky counts as one far surface.
@@ -113,20 +113,20 @@ export class InkPass {
       const outline: Node = float(0).toVar();
 
       // A line belongs to the nearer surface, or to the right and lower pixel at equal distance: one pixel wide.
-      const trail = (near: Node, opposite: Node, tie: number): void => {
+      const trail = (near: Node, opposite: Node, tie: boolean): void => {
         const other = abs(idOf(near).sub(idOf(here))).greaterThan(0.004);
         const crease = normalOf(near).dot(normalOf(here)).lessThan(0.45);
         const bend = abs(near.w.add(opposite.w).sub(here.w.mul(2)));
         const jump = bend.greaterThan(max(0.3, size.mul(14)));
         const gap = near.w.sub(here.w);
         const slack = max(0.02, size.mul(3));
-        const owns = gap.greaterThan(slack).or(abs(gap).lessThanEqual(slack).and(float(tie).greaterThan(0.5)));
+        const owns = tie ? gap.greaterThanEqual(slack.negate()) : gap.greaterThan(slack);
         If(other.or(crease).or(jump).and(owns), () => { edge.assign(1); });
       };
-      trail(left, right, 0);
-      trail(right, left, 1);
-      trail(up, down, 0);
-      trail(down, up, 1);
+      trail(left, right, false);
+      trail(right, left, true);
+      trail(up, down, false);
+      trail(down, up, true);
 
       // Figures and buildings get a second pixel of ink where they stand far in front of their background.
       const deep = max(2.5, here.w.mul(0.12));
@@ -146,8 +146,10 @@ export class InkPass {
       const rising = mod(at.x.add(at.y), 4).add(0.5).div(4);
       const falling = mod(at.x.sub(at.y).add(4096), 4).add(0.5).div(4);
       const threshold = select(strokes.equal(1), rising, select(strokes.equal(2), falling, dots));
-      const world = step(threshold, tone);
-      return vec4(vec3(mix(world, this.sky(at), step(SKY - 1, here.w))), 1);
+      const shade = step(threshold, tone).toVar();
+      // The sky costs more than all the rest. The pixels beside it take part, because the rim of a cloud compares neighbours.
+      If(max(here.w, left.w, right.w, up.w, down.w).greaterThan(SKY - 1), () => { shade.assign(mix(shade, this.sky(at), step(SKY - 1, here.w))); });
+      return vec4(vec3(shade), 1);
     })();
   }
 }

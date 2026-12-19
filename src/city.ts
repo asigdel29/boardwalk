@@ -79,6 +79,12 @@ const SIZE: Record<string, number> = {
 /** Letters that a walker can cross. */
 const OPEN = '#=+,TpgdbxXNBkyzr';
 
+/** Letters whose ground lies at street level; all other plots have a kerb. */
+export const LOW = '#=dbx';
+
+/** Way to the front after 0 to 3 quarter turns, as the sine and the cosine: south, east, north, west. */
+export const SIDES = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+
 /** A building or ground feature, with its footprint origin and side in tiles. */
 export type Lot = { code: string; x: number; y: number; size: number };
 
@@ -97,7 +103,8 @@ const cover: string[] = new Array(COLS * DEPTH).fill('');
 for (let y = 0; y < DEPTH; y++) {
   for (let x = 0; x < COLS; x++) {
     if (cover[y * COLS + x]) continue;
-    const code = ROWS[y][x];
+    // Some meadows hold a giant chess piece, which has a letter of its own.
+    const code = ROWS[y][x] === ',' && tileRandom(x, y, 5) < 0.45 ? '*' : ROWS[y][x];
     const size = SIZE[code] ?? 1;
     LOTS.push({ code, x, y, size });
     for (let j = 0; j < size; j++) {
@@ -112,11 +119,6 @@ export function tileRandom(x: number, y: number, salt = 0): number {
   return s - Math.floor(s);
 }
 
-/** True for meadows that hold a giant chess piece. */
-export function isStatue(x: number, y: number): boolean {
-  return codeAt(x, y) === ',' && tileRandom(x, y, 5) < 0.45;
-}
-
 /** The map letter that covers a tile, or '~' outside the map. */
 export function codeAt(x: number, y: number): string {
   return x < 0 || y < 0 || x >= COLS || y >= DEPTH ? '~' : cover[y * COLS + x];
@@ -124,8 +126,7 @@ export function codeAt(x: number, y: number): string {
 
 /** True if a walker can cross the tile. */
 export function isOpen(x: number, y: number): boolean {
-  const code = codeAt(x, y);
-  return code !== '' && OPEN.includes(code) && !isStatue(x, y);
+  return OPEN.includes(codeAt(x, y));
 }
 
 /** True for tiles that carry cars. */
@@ -176,8 +177,7 @@ export const RAMPS: Ramp[] = [
 
 /** Thin wall at the high end of a ramp; it stops those who come from the wrong side. */
 export function rampEnd({ x, z, turns }: Ramp): Box {
-  const sin = Math.round(Math.sin((turns * Math.PI) / 2));
-  const cos = Math.round(Math.cos((turns * Math.PI) / 2));
+  const [sin, cos] = SIDES[turns];
   const [endX, endZ] = [x + sin * (RAMP.length + 0.1), z + cos * (RAMP.length + 0.1)];
   const [wide, deep] = [cos ? RAMP.width / 2 : 0.08, cos ? 0.08 : RAMP.width / 2];
   return { x0: endX - wide, x1: endX + wide, z0: endZ - deep, z1: endZ + deep };
@@ -197,13 +197,12 @@ export function jumpHeight(p: Point): number {
     const off = Math.abs(p.x - centre(x, y).x);
     return trackHeight(p.z - TRACK.from * TILE) * Math.min(1, Math.max(0, (3.6 - off) / 0.9));
   }
-  if (code !== '#' && code !== '=') return 0;
+  if (!isStreet(x, y)) return 0;
   for (const ramp of RAMPS) {
     const dx = p.x - ramp.x;
     const dz = p.z - ramp.z;
     if (dx * dx + dz * dz > RAMP.length ** 2 + 1) continue;
-    const sin = Math.round(Math.sin((ramp.turns * Math.PI) / 2));
-    const cos = Math.round(Math.cos((ramp.turns * Math.PI) / 2));
+    const [sin, cos] = SIDES[ramp.turns];
     const along = (dx * sin + dz * cos) / RAMP.length;
     if (along >= 0 && along <= 1 && Math.abs(dx * cos - dz * sin) <= RAMP.width / 2) return rampHeight(along);
   }
@@ -213,8 +212,17 @@ export function jumpHeight(p: Point): number {
 /** Height of the ground at a point: streets are low, plots have a kerb, and the jumps and the chessboard rise. */
 export function groundHeight(p: Point): number {
   const code = codeAt(toTile(p.x), toTile(p.z));
-  if ('#=x'.includes(code)) return jumpHeight(p);
+  if (LOW.includes(code)) return jumpHeight(p);
   return code === 'X' && Math.max(Math.abs(p.x - BOARD.x), Math.abs(p.z - BOARD.z)) < 10 ? BOARD.floor : KERB;
+}
+
+/** Distance between two points on the map; heights do not count. */
+export const apart = (a: Point, b: Point): number => Math.hypot(b.x - a.x, b.z - a.z);
+
+/** Turns an angle toward another one by the shorter way. */
+export function turnTo(from: number, to: number, amount: number): number {
+  const gap = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return from + gap * Math.min(1, amount);
 }
 
 /** Kinds of ride. */
@@ -282,7 +290,7 @@ export function isFree(p: Point): boolean {
 
 /** True if a straight walk between two points stays on free cells. */
 function isClear(a: Point, b: Point): boolean {
-  const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z));
+  const steps = Math.ceil(apart(a, b));
   const length = steps || 1;
   // Two parallel probes keep the shoulders of the walker clear of corners.
   const nx = ((b.z - a.z) / length) * 0.7;
@@ -297,8 +305,8 @@ function isClear(a: Point, b: Point): boolean {
 
 /** Way points from one point to another, or null if there is no way. An end without room gets a straight step to or from the nearest free cell. */
 export function findPath(from: Point, to: Point): Point[] | null {
-  const first = isFree(from) ? from : nearestFree(from);
-  const last = isFree(to) ? to : nearestFree(to);
+  const first = nearestFree(from);
+  const last = nearestFree(to);
   const start = cellAt(first);
   const goal = cellAt(last);
   const previous = new Int32Array(WIDE * DEEP).fill(-1);
@@ -329,14 +337,15 @@ export function findPath(from: Point, to: Point): Point[] | null {
   return last === to ? out : [...out, to];
 }
 
-/** Centre of the free cell nearest to a point, for taps that land on a building or on water. */
+/** The point itself if it is free, or else the centre of the nearest free cell. */
 export function nearestFree(p: Point): Point {
+  if (isFree(p)) return p;
   let best = p;
   let bestDistance = Infinity;
   for (let cell = 0; cell < free.length; cell++) {
     if (!free[cell]) continue;
     const c = cellCentre(cell);
-    const distance = Math.hypot(c.x - p.x, c.z - p.z);
+    const distance = apart(c, p);
     if (distance < bestDistance) {
       best = c;
       bestDistance = distance;
