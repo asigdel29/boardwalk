@@ -1,0 +1,259 @@
+// The loading screen: a printed page that covers the city, and that the player tears open.
+import { useEffect, useRef } from 'react';
+import type { PointerEvent } from 'react';
+import { HORSE } from './props';
+import { Sheet } from './sheet';
+
+/** Size of a paper cell in CSS pixels, for a window of any size about this many cells wide. */
+const CELLS = 34;
+
+/** Tears times cell size, as a part of the short side of the window, that open the page. */
+const ENOUGH = 1.2;
+
+/** Places of the corners of two triangles in a cell. */
+const CORNERS = [0, 1, 2, 0, 2, 3];
+
+/** Passes over the sheet: its shadow on the city, a black rim, and the paper. Each has an offset in pixels. */
+const PASSES: [kind: number, x: number, y: number][] = [[0, 9, 13], [1, -1, 0], [1, 1, 0], [1, 0, -1], [1, 0, 1], [2, 0, 0]];
+
+const VERTEX = `#version 300 es
+in vec3 place; in vec2 print;
+uniform vec2 size, offset; uniform int kind;
+out vec3 at; out vec2 uv;
+void main() {
+  at = place; uv = print;
+  vec2 p = (place.xy - size * .5) * (1. + place.z * .0012) + offset;
+  gl_Position = vec4(p.x / size.x * 2., -p.y / size.y * 2., kind == 2 ? -place.z * .001 : .6, 1);
+}`;
+
+const FRAGMENT = `#version 300 es
+precision highp float; precision highp int;
+in vec3 at; in vec2 uv;
+uniform int kind; uniform sampler2D page;
+out vec4 ink;
+const float bayer[16] = float[](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+  if (kind == 0 && ((p.x + p.y) & 1) == 0) discard;
+  ink = vec4(0, 0, 0, 1);
+  if (kind < 2) return;
+  vec3 n = normalize(cross(dFdx(at), dFdy(at)));
+  n *= sign(n.z);
+  float tone = 1. - max(0., dot(n.xy, vec2(.5, -.75))) * 1.1;
+  if (!gl_FrontFacing) tone *= texture(page, uv).r;
+  else tone *= .66;
+  ink.rgb = vec3(step((bayer[p.y * 4 + p.x] + .5) / 16., tone));
+}`;
+
+/** Draws the front of the page for a part of the city that is ready, from 0 to 1. */
+function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void {
+  const { width, height } = pen.canvas;
+  const middle = Math.round(width / 2);
+  const narrow = width < 560;
+  pen.fillStyle = '#fff';
+  pen.fillRect(0, 0, width, height);
+  pen.fillStyle = '#000';
+  // A frame of squares.
+  const side = 12;
+  for (let y = 0; y * side < height; y++) {
+    for (let x = 0; x * side < width; x++) {
+      const rim = Math.min(x, y, Math.ceil(width / side) - 1 - x, Math.ceil(height / side) - 1 - y);
+      if (rim < 2 && (x + y) % 2) pen.fillRect(x * side, y * side, side, side);
+    }
+  }
+  pen.strokeStyle = '#000';
+  pen.lineWidth = 2;
+  pen.strokeRect(31, 31, width - 62, height - 62);
+
+  const write = (text: string, y: number, size: number, x = middle, align: CanvasTextAlign = 'center'): void => {
+    pen.font = `${size}px ChiKareGo2`;
+    pen.textAlign = align;
+    pen.fillText(text, x, Math.round(y));
+  };
+  // The knight stands on a small board and fills the room between the title and the texts.
+  const tall = Math.min(height * 0.34, width * 0.5);
+  const scale = tall / 4.6;
+  const foot = Math.round(height * 0.2 + tall);
+  write('UNTITLED', height * 0.145, narrow ? 64 : 96);
+  pen.beginPath();
+  for (const [x, y] of HORSE) pen.lineTo(middle + (x - 0.2) * scale, foot - (y - 1) * scale);
+  pen.fill();
+  for (const [w, y] of [[2.8, 0.75], [3.2, 0.35], [3.8, 0]]) pen.fillRect(middle - (w / 2) * scale, foot - y * scale - scale * 0.3, w * scale, scale * 0.32);
+  pen.fillStyle = '#fff';
+  pen.beginPath();
+  pen.arc(middle + 0.45 * scale, foot - 2.95 * scale, scale * 0.14, 0, 7);
+  pen.fill();
+  pen.fillStyle = '#000';
+
+  write('A CITY ON A CHESSBOARD', foot + 44, narrow ? 16 : 32);
+  const lines = matchMedia('(pointer: coarse)').matches
+    ? [['Stick', 'walk or steer'], ['Drag', 'look around'], ['Tap', 'go there, attack, ride'], ['Jump', 'fly off a ramp']]
+    : [['W A S D', 'walk or steer'], ['Shift', 'run, gallop, wheelie'], ['Space', 'sword, or jump on a ride'], ['E', 'ride, get off, play chess']];
+  lines.forEach(([key, text], i) => {
+    write(key, foot + 82 + i * 22, 16, middle - 28, 'right');
+    write(text, foot + 82 + i * 22, 16, middle - 8, 'left');
+  });
+  // One square of the bar turns black for each part that is ready.
+  const bar = foot + 82 + lines.length * 22 + 8;
+  const squares = 16;
+  for (let i = 0; i < squares; i++) {
+    const x = middle - (squares / 2) * 14 + i * 14;
+    pen.strokeRect(x + 1, bar + 1, 12, 12);
+    if (i < Math.floor(ready * squares)) pen.fillRect(x, bar, 14, 14);
+  }
+  write(ready === 1 ? 'TEAR THE PAGE' : 'SETTING UP THE BOARD', bar + 40, ready === 1 ? 32 : 16);
+}
+
+/** The sheet with its WebGL picture; a small program of its own, because the city is still loading behind it. */
+class PaperView {
+  readonly sheet: Sheet;
+  private readonly page: OffscreenCanvasRenderingContext2D;
+  private readonly gl: WebGL2RenderingContext;
+  private readonly uniform: (name: string) => WebGLUniformLocation | null;
+  private readonly buffers: WebGLBuffer[];
+  private cut = -1;
+
+  constructor(private readonly width: number, private readonly height: number, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+    this.gl = gl;
+    this.sheet = new Sheet(width, height, Math.max(22, width / CELLS));
+    this.page = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d')!;
+    const program = gl.createProgram();
+    for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
+      const shader = gl.createShader(type)!;
+      gl.shaderSource(shader, text);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    this.uniform = (name) => gl.getUniformLocation(program, name);
+    this.buffers = ['place', 'print'].map((name, i) => {
+      const buffer = gl.createBuffer();
+      const slot = gl.getAttribLocation(program, name);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.enableVertexAttribArray(slot);
+      gl.vertexAttribPointer(slot, 3 - i, gl.FLOAT, false, 0, 0);
+      return buffer;
+    });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.NEAREST);
+    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(this.uniform('size'), width, height);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  /** Prints the page again. */
+  print(ready: number): void {
+    const { gl } = this;
+    printPage(this.page, ready);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, this.page.canvas);
+    this.draw();
+  }
+
+  /** True when the tears are long enough to let the page fall. */
+  get open(): boolean {
+    return this.sheet.tears * Math.max(22, this.width / CELLS) > Math.min(this.width, this.height) * ENOUGH;
+  }
+
+  /** Draws the sheet over a clear picture. */
+  draw(): void {
+    const { gl, sheet } = this;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
+    gl.bufferData(gl.ARRAY_BUFFER, sheet.place.subarray(0, sheet.count * 3), gl.DYNAMIC_DRAW);
+    const corners = (sheet.cells.length / 4) * 6;
+    if (this.cut !== sheet.tears) {
+      this.cut = sheet.tears;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[1]);
+      gl.bufferData(gl.ARRAY_BUFFER, sheet.print.subarray(0, sheet.count * 2), gl.DYNAMIC_DRAW);
+      const index = Uint32Array.from({ length: corners }, (_, i) => sheet.cells[Math.floor(i / 6) * 4 + CORNERS[i % 6]]);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.DYNAMIC_DRAW);
+    }
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    for (const [kind, x, y] of PASSES) {
+      gl.uniform1i(this.uniform('kind'), kind);
+      gl.uniform2f(this.uniform('offset'), x, y);
+      gl.drawElements(gl.TRIANGLES, corners, gl.UNSIGNED_INT, 0);
+    }
+  }
+}
+
+/** Props of the page: the part of the city that is ready, the CSS size of a picture pixel, and a callback for the end. */
+type PaperProps = { ready: number; pixel: number; onOpen: () => void };
+
+export function Paper({ ready, pixel, onOpen }: PaperProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef<PaperView | null>(null);
+  const state = useRef({ ready, onOpen, moving: false, falling: 0 });
+  Object.assign(state.current, { ready, onOpen });
+  const done = ready === 1;
+
+  useEffect(() => {
+    const target = canvas.current!;
+    target.width = Math.round(innerWidth / pixel);
+    target.height = Math.round(innerHeight / pixel);
+    const gl = target.getContext('webgl2', { antialias: false });
+    if (!gl) return undefined;
+    const paper = new PaperView(innerWidth, innerHeight, target, gl);
+    view.current = paper;
+    paper.print(state.current.ready);
+    let frame = 0;
+    let last = performance.now();
+    const loop = (now: number): void => {
+      frame = requestAnimationFrame(loop);
+      const dt = (now - last) / 1000;
+      last = now;
+      const { current } = state;
+      if (!current.moving) return;
+      paper.sheet.advance(dt);
+      paper.draw();
+      if (current.falling) current.falling += dt;
+      if (current.falling > 3 || (current.falling && paper.sheet.gone)) current.onOpen();
+    };
+    frame = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(frame);
+      view.current = null;
+    };
+  }, [pixel]);
+
+  const squares = Math.floor(ready * 16);
+  useEffect(() => view.current?.print(state.current.ready), [squares]);
+
+  /** Lets the whole page fall. */
+  const open = (): void => {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!view.current || calm) {
+      onOpen();
+      return;
+    }
+    Object.assign(state.current, { moving: true, falling: state.current.falling || 0.001 });
+    view.current.sheet.drop();
+  };
+  const down = (e: PointerEvent<HTMLCanvasElement>): void => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    state.current.moving = true;
+    view.current?.sheet.grab(e.pointerId, e.clientX, e.clientY);
+  };
+  const up = (e: PointerEvent<HTMLCanvasElement>): void => {
+    view.current?.sheet.release(e.pointerId);
+    if (done && view.current?.open) open();
+  };
+  return (
+    <div className="paper" role="dialog" aria-label="Untitled, a city on a chessboard">
+      <canvas
+        ref={canvas}
+        aria-hidden="true"
+        onPointerDown={down}
+        onPointerMove={(e) => view.current?.sheet.move(e.pointerId, e.clientX, e.clientY)}
+        onPointerUp={up}
+        onPointerCancel={up}
+      />
+      <button type="button" autoFocus aria-disabled={!done} onClick={() => done && open()}>
+        {done ? 'Open' : `${Math.floor(ready * 100)}%`}
+      </button>
+    </div>
+  );
+}
