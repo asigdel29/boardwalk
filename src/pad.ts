@@ -7,7 +7,7 @@ const DEAD = 0.15;
 export type Tilt = { x: number; y: number };
 
 /** Places of the buttons in the standard layout of browsers. */
-export const PAD = { south: 0, east: 1, west: 2, north: 3, leftTrigger: 6, rightTrigger: 7, back: 8, start: 9, leftStick: 10, up: 12, down: 13, left: 14, right: 15 };
+export const PAD = { south: 0, east: 1, west: 2, north: 3, leftBumper: 4, leftTrigger: 6, rightTrigger: 7, back: 8, start: 9, leftStick: 10, up: 12, down: 13, left: 14, right: 15 };
 
 /** Names of the four buttons on the right, from the south button on, for each maker. */
 const NAMES: [RegExp, string[]][] = [

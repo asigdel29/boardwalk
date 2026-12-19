@@ -69,6 +69,18 @@ export class Feel {
     this.buzz(10, 0.3);
   }
 
+  /** The player finds a lost piece: three rising notes, and more of them for the last one. */
+  find(last: boolean): void {
+    [523, 659, 784, ...(last ? [1047, 784, 1047, 1319] : [])].forEach((note, i) => this.sound.tone(note, note, 0.14, 0.22, i * 0.09));
+    this.buzz(20, 0.4);
+  }
+
+  /** The shutter of the camera. */
+  click(): void {
+    this.sound.noise(0.03, 0.3, 9000);
+    this.sound.noise(0.05, 0.2, 5000, 0.09);
+  }
+
   /** A ride comes down with a speed in m/s. */
   land(speed: number): void {
     const force = Math.min(1, speed / 14);

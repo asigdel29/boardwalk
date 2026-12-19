@@ -24,9 +24,12 @@ This document gives the goals, the decisions and the limits. `picture.md` and `r
 - **An order has a name, and a key has an order.** The game knows "strike", not "Space". The player can thus change each key, and the texts show the new one.
 - **A controller can do everything.** Its direction buttons move through the menus and over the chessboard. The middle 15 percent of a stick does nothing, and small moves of a stick are fine.
 - **Code makes all sounds.** They are square waves and noise with one bit, like the picture.
-- **Chess and street pawns are local.** Each player has a different game and different pawns.
-
+- **Chess, street pawns and lost pieces are local.** Each player has a different game, different pawns and different finds.
 - **The sky belongs to the page.** Each player has a different hour and weather, so that each visit starts with the same clear morning.
+
+- **A found piece stays found.** The browser keeps the list, so a player can go on in the next visit.
+- **The photo mode stops the world, not the network.** The other players continue to move. A picture file has whole dots, because the page makes each picture pixel larger in whole steps.
+- **The map is a drawing of the plan.** It comes from the same text that makes the city, so the two always agree.
 
 ### System
 

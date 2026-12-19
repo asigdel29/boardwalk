@@ -7,7 +7,7 @@ import type { Action, Keys } from './keys';
 /** Names of the actions. */
 const NAMES: Record<Action, string> = {
   forward: 'Walk forward', back: 'Walk back', left: 'Walk left', right: 'Walk right', run: 'Run, gallop, wheelie', strike: 'Sword, or jump',
-  use: 'Ride, get off, chess', iso: 'Isometric view', pixels: 'Big pixels', sound: 'Sound',
+  use: 'Ride, get off, chess', iso: 'Isometric view', pixels: 'Big pixels', photo: 'Photo mode', map: 'Map', sound: 'Sound',
 };
 
 /** Table of the actions. A press on a key name waits for the new key. */

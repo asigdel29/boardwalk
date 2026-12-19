@@ -6,8 +6,8 @@ import type { Sky, Weather } from './sky';
 /** Names of the kinds of weather. */
 const SKIES: Record<Weather, string> = { clear: 'Clear', rain: 'Rain', storm: 'Storm', snow: 'Snow', fog: 'Fog' };
 
-/** Hour and weather of the city. The clock stands still after the player sets it, until the player starts it again. */
-export function SkyChoice({ sky }: { sky: Sky }) {
+/** Hour and weather of the city. The clock stands still after the player sets it, until the player starts it again with the switch that `clock` adds. */
+export function SkyChoice({ sky, clock = true }: { sky: Sky; clock?: boolean }) {
   // The sky changes by itself too, so the fields read it at each drawing.
   const [, redraw] = useState(0);
   const set = (change: () => void): void => {
@@ -28,7 +28,7 @@ export function SkyChoice({ sky }: { sky: Sky }) {
           {WEATHERS.map((kind) => <option key={kind} value={kind}>{SKIES[kind]}</option>)}
         </select>
       </label>
-      <label className="tick"><input type="checkbox" checked={sky.runs} onChange={(e) => set(() => { sky.runs = e.target.checked; })} /> The clock runs</label>
+      {clock && <label className="tick"><input type="checkbox" checked={sky.runs} onChange={(e) => set(() => { sky.runs = e.target.checked; })} /> The clock runs</label>}
     </>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { centre } from './city';
+import { CityMap } from './CityMap';
 import { City } from './cityMesh';
 import { Dialog, Help, Question } from './Dialogs';
 import { Game, RIVALS, START } from './game';
@@ -15,18 +16,22 @@ import { Menu } from './Menu';
 import type { Page } from './Menu';
 import { FINE, blockFor } from './paper';
 import type { Paper } from './paper';
+import { PhotoBar } from './PhotoBar';
+import { squareOf } from './pieces';
 import { Picture } from './picture';
+import { hand, postcard } from './postcard';
 import { report } from './report';
 import { view } from './shade';
 import { drawSigns } from './signs';
 import { SkyChoice } from './SkyChoice';
 import { answer, asks, lastAnswer, noted } from './visitor';
+import type { Answer } from './visitor';
 
 /** Rows of the picture with big pixels. */
 const CHUNKY = 450;
 
 /** Dialog that is open. */
-type Open = Page | 'keys' | null;
+type Open = Page | 'keys' | 'map' | null;
 
 /** Names of the things in reach, as the button shows them. */
 const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess' };
@@ -74,14 +79,23 @@ function Stick() {
   );
 }
 
-/** Dialog over the city: the options, the keys, the help or the end of the hunt. */
+/** Takes a picture of the city and gives it to the player. */
+async function shoot(framed: boolean): Promise<void> {
+  game.feel.click();
+  const place = `Greetings from ${squareOf(game.hero)}`;
+  const { clock } = game.hud();
+  await hand(postcard(picture.snap(), framed ? [place, clock] : null), `untitled-${squareOf(game.hero)}-${clock.replace(':', '-')}.png`);
+}
+
+/** Dialog over the city: the map, the options, the keys, the help or the end of the hunt. */
 function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: ReactNode; onOpen: (open: Open) => void }) {
   const close = (): void => onOpen(null);
+  if (open === 'map') return <CityMap game={game} onDone={close} />;
   if (open === 'keys') return <KeysPage keys={game.keys} onDone={() => onOpen('options')} />;
   if (open === 'help') return <Help game={game} hand={hud.hand} onDone={close} />;
   if (open === 'options') {
     return (
-      <Dialog side title="Options" done="Done" onDone={close}>
+      <Dialog kind="options" title="Options" done="Done" onDone={close}>
         <SkyChoice sky={game.sky} />
         {options}
         {hud.hand !== 'touch' && <button type="button" className="plain" onClick={() => onOpen('keys')}>Keys...</button>}
@@ -116,6 +130,18 @@ function Controls({ hud: { chess, near, riding, useKey } }: { hud: Hud }) {
   );
 }
 
+/** Question or line at the top of the picture. A controller has no pointer for the question, so its player finds the choice in Options. */
+function Notice({ given, hud, onAnswer }: { given: Answer; hud: Hud; onAnswer: (given: 'yes' | 'no') => void }) {
+  if (asks && !given && hud.hand !== 'pad') return <Question onAnswer={onAnswer} />;
+  return hud.lesson && <p className="question" role="status">{hud.lesson}</p>;
+}
+
+/** Switch of the player for cookies. It is off before the first answer. */
+function Cookies({ given, onAnswer }: { given: Answer; onAnswer: (given: 'yes' | 'no') => void }) {
+  if (!asks) return null;
+  return <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => onAnswer(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>;
+}
+
 function App({ paper }: { paper: Paper }) {
   const [iso, setIso] = useState(false);
   const [fine, setFine] = useState(true);
@@ -125,6 +151,7 @@ function App({ paper }: { paper: Paper }) {
   const [broken, setBroken] = useState(false);
   const [sound, setSound] = useState(game.feel.sound.on);
   const [given, setGiven] = useState(lastAnswer);
+  const [framed, setFramed] = useState(true);
   const stage = useRef<HTMLElement>(null);
   useWindowHeight();
   // With a controller, the focus always has a frame.
@@ -163,36 +190,49 @@ function App({ paper }: { paper: Paper }) {
       if (asks && lastAnswer() === 'yes') answer('yes').catch(report);
     });
     const press = (e: KeyboardEvent): void => {
-      if (e.code === 'Escape') setOpen(null);
+      if (e.code !== 'Escape') return;
+      setOpen(null);
+      if (game.photo) game.togglePhoto();
     };
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
   }, []);
 
   const orders: Partial<Record<Order, () => void>> = {
-    iso: () => setIso(!iso), pixels: () => setFine(!fine), sound: () => hear(!sound), options: () => setOpen('options'),
+    iso: () => setIso(!iso), pixels: () => setFine(!fine), sound: () => hear(!sound), options: () => setOpen('options'), map: () => setOpen('map'),
+    photo: () => {
+      setIso(false);
+      game.togglePhoto();
+    },
+    shot: () => void shoot(framed).catch((e: unknown) => {
+      report(e);
+      game.tell('The picture was not saved');
+    }),
   };
-  game.onOrder = (order) => orders[order]?.();
+  // In the photo mode, the page does only what belongs to a picture.
+  game.onOrder = (order) => {
+    if (!hud.photo || ['photo', 'shot', 'pixels', 'sound'].includes(order)) orders[order]?.();
+  };
   const commands = [
     { name: 'Isometric', key: game.keys.name('iso'), on: iso, run: orders.iso! },
     { name: 'Big pixels', key: game.keys.name('pixels'), on: !fine, run: orders.pixels! },
+    { name: 'Photo mode', key: game.keys.name('photo'), on: hud.photo, run: orders.photo! },
+    { name: 'Map', key: game.keys.name('map'), on: open === 'map', run: orders.map! },
   ];
   const options = (
     <>
       <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> Sound</label>
-      {asks && given && (
-        <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => decide(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>
-      )}
+      <Cookies given={given} onAnswer={decide} />
     </>
   );
   return (
     <>
-      <Menu hud={hud} view={commands} open={open} onOpen={(page) => setOpen(open === page ? null : page)} />
+      {!hud.photo && <Menu hud={hud} view={commands} open={open} onOpen={(page) => setOpen(open === page ? null : page)} />}
       <main ref={stage} />
-      <Controls hud={hud} />
-      {asks && !shut && !given
-        ? <Question onAnswer={decide} />
-        : !shut && hud.lesson && <p className="question" role="status">{hud.lesson}</p>}
+      {hud.photo
+        ? <><Stick /><PhotoBar game={game} framed={framed} onFrame={setFramed} onTake={orders.shot!} onDone={orders.photo!} /></>
+        : <Controls hud={hud} />}
+      {!shut && <Notice given={given} hud={hud} onAnswer={decide} />}
       {broken ? (
         <Dialog title="The picture stopped" done="Try again" onDone={() => location.reload()}>
           <p>The graphics processor of this device is not available to the page.</p>

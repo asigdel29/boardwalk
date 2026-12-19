@@ -35,17 +35,18 @@ export class Sound {
     document.addEventListener('visibilitychange', () => (document.hidden ? void context.suspend() : resume()));
   }
 
-  /** Square wave that slides from one frequency to another. */
-  tone(from: number, to: number, seconds: number, loud: number): void {
+  /** Square wave that slides from one frequency to another, after a wait in seconds. */
+  tone(from: number, to: number, seconds: number, loud: number, wait = 0): void {
     const { context } = this;
     if (!context || !this.wanted) return;
     const wave = new OscillatorNode(context, { type: 'square', frequency: from });
-    wave.frequency.exponentialRampToValueAtTime(to, context.currentTime + seconds);
-    this.play(wave, seconds, loud);
+    wave.frequency.setValueAtTime(from, context.currentTime + wait);
+    wave.frequency.exponentialRampToValueAtTime(to, context.currentTime + wait + seconds);
+    this.play(wave, seconds, loud, wait);
   }
 
   /** Noise of samples that are only up or down; a low rate sounds dull and a high rate sounds sharp. */
-  noise(seconds: number, loud: number, rate: number): void {
+  noise(seconds: number, loud: number, rate: number, wait = 0): void {
     const { context } = this;
     if (!context || !this.wanted) return;
     // A buffer may not have a rate below 3000 for each second, so each value stays for a number of samples.
@@ -53,7 +54,7 @@ export class Sound {
     const buffer = context.createBuffer(1, Math.ceil(seconds * context.sampleRate), context.sampleRate);
     const samples = buffer.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = i % stay ? samples[i - 1] : Math.sign(Math.random() - 0.5);
-    this.play(new AudioBufferSourceNode(context, { buffer }), seconds, loud);
+    this.play(new AudioBufferSourceNode(context, { buffer }), seconds, loud, wait);
   }
 
   /** Runs the motor of the bike at a speed in m/s, or stops it without one. */
@@ -77,13 +78,15 @@ export class Sound {
     this.motor.gain.gain.setTargetAtTime(0.07 + speed * 0.002, context.currentTime, 0.05);
   }
 
-  /** Plays a source that fades to nothing. */
-  private play(source: AudioScheduledSourceNode, seconds: number, loud: number): void {
+  /** Plays a source after a wait in seconds, and lets it fade to nothing. */
+  private play(source: AudioScheduledSourceNode, seconds: number, loud: number, wait: number): void {
     const { context, out } = this;
+    const start = context!.currentTime + wait;
     const fade = new GainNode(context!, { gain: Math.max(loud, 0.001) });
-    fade.gain.exponentialRampToValueAtTime(0.001, context!.currentTime + seconds);
+    fade.gain.setValueAtTime(Math.max(loud, 0.001), start);
+    fade.gain.exponentialRampToValueAtTime(0.001, start + seconds);
     source.connect(fade).connect(out!);
-    source.start();
-    source.stop(context!.currentTime + seconds);
+    source.start(start);
+    source.stop(start + seconds);
   }
 }

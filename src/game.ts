@@ -13,6 +13,8 @@ import type { Match } from './match';
 import { Link } from './net';
 import type { Stance } from './net';
 import { PAD } from './pad';
+import { Photo } from './photo';
+import { PIECES, Pieces } from './pieces';
 import { Ride } from './ride';
 import { Sky } from './sky';
 
@@ -33,12 +35,12 @@ const EYE = { fov: 40, span: 8.6 };
 /** Number of people on the streets. */
 const CITIZENS = 60;
 
-/** Order of the player: the action of a key, or the dialog that a controller opens. */
-export type Order = Action | 'options';
+/** Order of the player: the action of a key, the dialog that a controller opens, or a picture in the photo mode. */
+export type Order = Action | 'options' | 'shot';
 
 /** Orders of the buttons of a controller. */
-const BUTTONS: Record<number, Order> = {
-  [PAD.south]: 'strike', [PAD.west]: 'use', [PAD.north]: 'iso', [PAD.start]: 'options',
+const BUTTONS: Partial<Record<number, Order>> = {
+  [PAD.south]: 'strike', [PAD.west]: 'use', [PAD.north]: 'iso', [PAD.start]: 'options', [PAD.back]: 'map', [PAD.leftBumper]: 'photo',
   [PAD.up]: 'forward', [PAD.down]: 'back', [PAD.left]: 'left', [PAD.right]: 'right',
 };
 
@@ -47,6 +49,9 @@ const LOOK = [2.8, 1.5];
 
 /** What the player holds: keys and a mouse, nothing but the screen, or a controller. */
 type Hand = 'keys' | 'touch' | 'pad';
+
+/** Seconds for which news stays on the page. */
+const NEWS = 4;
 
 /** Seconds for which a lesson stays if the player does not do what it says. */
 const PATIENCE = 20;
@@ -86,7 +91,7 @@ export type Hud = {
   /** Distance of the nearest black pawn, and its direction in sixteenths of a turn to the right. */
   hint: string;
   turn: number;
-  /** Lesson for this moment, or nothing. */
+  /** News or lesson for this moment, or nothing. */
   lesson: string;
   /** What the player holds, and the key or the button that uses the thing in reach. */
   hand: Hand;
@@ -99,7 +104,15 @@ export type Hud = {
   chess: string | null;
   /** Hour of the city as text, in steps of ten minutes. */
   clock: string;
+  /** True in the photo mode. */
+  photo: boolean;
 };
+
+/** True for a key that is not for the game: a dialog keeps its keys, a slider too, and a button keeps those that press it. */
+function belongsElsewhere({ target, code, metaKey, ctrlKey }: KeyboardEvent): boolean {
+  const at = target as Element;
+  return metaKey || ctrlKey || covered() || at.matches('input, select') || (at.matches('button') && ['Space', 'Enter'].includes(code));
+}
 
 /** True if a stick is at its upper end. */
 const forwardMost = (...sticks: { y: number }[]): boolean => sticks.some(({ y }) => y > 0.95);
@@ -152,6 +165,15 @@ export class Game {
   rivals: Rival[] = [];
   /** True while the hero plays chess; the board then owns taps and the camera. */
   playing = false;
+  /** Lost pieces of White that the player has found. */
+  readonly pieces = new Pieces();
+  /** Free camera of the photo mode; the city then stands still. */
+  photo: Photo | null = null;
+  /** Line of news, and the seconds for which it still stays. */
+  private news = { text: '', left: 0 };
+  /** Time of the last picture in seconds. */
+  private now = 0;
+  private camera: PerspectiveCamera | null = null;
   /** Connection with the other players. */
   readonly link = new Link();
   private readonly dry = new Vector3();
@@ -180,17 +202,60 @@ export class Game {
     }));
   }
 
-  /** Advances the player for one frame. */
-  step(dt: number): void {
+  /** Advances the player by the seconds of the world; `frame` has those of the page. The world stands still in the photo mode. */
+  step(dt: number, frame: number): void {
     this.link.send(() => this.stance());
-    this.readPad(dt);
+    this.readPad(frame);
+    this.news.left -= frame;
+    if (this.photo) {
+      const up = Number(this.held.has('use')) - Number(this.held.has('run')) + this.feel.pad.gas;
+      this.photo.move([...this.wish(), up], this.yaw, this.pitch, frame);
+      return;
+    }
     if (this.open) this.sky.step(dt);
     for (const rival of this.rivals) if (rival.burst) rival.burst += dt;
     if (this.ride) this.drive(this.ride, dt);
     else this.walk(dt);
     this.hop = false;
     if (!this.playing) this.strike(dt);
+    this.search();
     if (this.open) this.teach(dt);
+  }
+
+  /** Takes a lost piece that is in reach. */
+  private search(): void {
+    if (!this.pieces.take(this.hero)) return;
+    const { size } = this.pieces.found;
+    const last = size === PIECES.length;
+    this.tell(last ? 'White has all its pieces again!' : `Lost piece ${size} of ${PIECES.length}`);
+    this.feel.find(last);
+  }
+
+  /** Shows a line of news for a short time. */
+  tell(text: string): void {
+    this.news = { text, left: NEWS };
+  }
+
+  /** Starts the photo mode at the place of the camera, or ends it. */
+  togglePhoto(): void {
+    if (this.photo || !this.camera) {
+      this.photo = null;
+      // The camera of the photo can look higher and lower than the one behind the player.
+      this.look(0, 0);
+      return;
+    }
+    const { camera } = this;
+    this.feel.sound.engine(null);
+    // The isometric camera is far away and has a very long lens, so the photo starts behind the player.
+    if (this.flat > 0) {
+      this.flat = 0;
+      this.follow(camera, EYE.span / (2 * Math.tan((EYE.fov * Math.PI) / 360)), this.yaw, this.pitch);
+      camera.fov = EYE.fov;
+    }
+    const way = camera.getWorldDirection(new Vector3());
+    this.yaw = Math.atan2(way.x, way.z);
+    this.pitch = -Math.asin(way.y);
+    this.photo = new Photo(camera, this.hero);
   }
 
   /** Forgets the lessons that the player knows, and the one that has been there too long. */
@@ -206,28 +271,37 @@ export class Game {
     return this.playing ? undefined : this.lessons.find((lesson) => lesson.now(this));
   }
 
+  /** Place that the player goes to: the landing place of a jump, or the end of a walk. */
+  get goal(): { at: Point; landing: boolean } | null {
+    if (this.playing || this.photo) return null;
+    const landing = this.ride && this.ride.air > 0.25 ? this.ride.landing() : null;
+    const at = landing ?? this.path.at(-1);
+    return at ? { at, landing: landing !== null } : null;
+  }
+
+  /** Distance and direction of the nearest black pawn. */
+  private hint(): Pick<Hud, 'hint' | 'turn'> {
+    const { hero, yaw } = this;
+    let nearest = { hint: '', turn: 0, distance: Infinity };
+    for (const { walker, burst } of this.rivals) {
+      const distance = apart(walker.at, hero);
+      if (burst || distance >= nearest.distance) continue;
+      const turn = Math.round((yaw - Math.atan2(walker.at.x - hero.x, walker.at.z - hero.z)) / (Math.PI / 8)) & 15;
+      nearest = { hint: `Pawn ${Math.round(distance / 5) * 5} m`, turn, distance };
+    }
+    return { hint: nearest.hint, turn: nearest.turn };
+  }
+
   /** State of the page texts. */
   hud(): Hud {
-    const { hero } = this;
-    let hint = '';
-    let turn = 0;
-    let nearest = Infinity;
-    for (const { walker, burst } of this.rivals) {
-      const [dx, dz] = [walker.at.x - hero.x, walker.at.z - hero.z];
-      const distance = Math.hypot(dx, dz);
-      if (burst || distance >= nearest) continue;
-      nearest = distance;
-      turn = Math.round((this.yaw - Math.atan2(dx, dz)) / (Math.PI / 8)) & 15;
-      hint = `Pawn ${Math.round(distance / 5) * 5} m`;
-    }
     const lesson = this.lesson();
     const near = this.near();
     return {
       captured: this.rivals.filter((r) => r.burst > 0).length,
-      near: near instanceof Ride ? near.kind : near, riding: this.ride?.kind ?? null, hint, turn,
-      lesson: lesson?.text(this)[this.hand] ?? '', hand: this.hand, useKey: this.hand === 'pad' ? this.feel.pad.name(PAD.west) : this.keys.name('use'),
-      ready: this.city.ready, players: this.link.live ? this.link.guests.count + 1 : 0,
-      chess: this.playing ? this.match.status : null, clock: clockText(this.sky.hour),
+      near: near instanceof Ride ? near.kind : near, riding: this.ride?.kind ?? null, ...this.hint(),
+      lesson: this.news.left > 0 ? this.news.text : (!this.photo && lesson?.text(this)[this.hand]) || '', hand: this.hand, useKey: this.hand === 'pad' ? this.feel.pad.name(PAD.west) : this.keys.name('use'),
+      ready: this.city.ready, players: this.link.live ? this.link.guests.seen.length + 1 : 0,
+      chess: this.playing ? this.match.status : null, clock: clockText(this.sky.hour), photo: this.photo !== null,
     };
   }
 
@@ -243,6 +317,8 @@ export class Game {
 
   /** Mounts, dismounts, or starts and leaves the game of chess, as the place allows. */
   use(): void {
+    // In the photo mode, this key lifts the camera.
+    if (this.photo) return;
     if (this.playing) {
       this.playing = false;
       return;
@@ -258,7 +334,8 @@ export class Game {
 
   /** Swings the sword on foot, jumps on a ride, or chooses a square on the chessboard. */
   strikeOrHop(): void {
-    if (this.playing) this.match.pick();
+    if (this.photo) this.onOrder('shot');
+    else if (this.playing) this.match.pick();
     else if (this.ride) this.hop = true;
     else if (this.swing) this.again = true;
     else this.draw();
@@ -266,9 +343,9 @@ export class Game {
 
   /** Does what the player orders with a key or a button. */
   order(order: Order): void {
-    const way = order === 'options' ? undefined : WAYS[order];
+    const way = WAYS[order as Action];
     if (way) {
-      if (this.playing) this.match.steer(...way);
+      if (this.playing && !this.photo) this.match.steer(...way);
     } else if (order === 'strike') this.strikeOrHop();
     else if (order === 'use') this.use();
     else if (order !== 'run') this.onOrder(order);
@@ -280,7 +357,8 @@ export class Game {
     const pressed = pad.poll();
     if (pressed.length || Math.hypot(pad.move.x, pad.move.y) > 0) this.hand = 'pad';
     for (const button of pressed) {
-      if (!guide(button) && button in BUTTONS) this.order(BUTTONS[button]);
+      const order = this.photo && button === PAD.east ? 'photo' : BUTTONS[button];
+      if (!guide(button) && order) this.order(order);
     }
     if (!(pad.look.x || pad.look.y)) return;
     this.look(pad.look.x * LOOK[0] * dt, -pad.look.y * LOOK[1] * dt);
@@ -288,10 +366,11 @@ export class Game {
 
   /** Turns the camera by angles to the right and down. */
   private look(right: number, down: number): void {
-    if (this.flat > 0.5 || this.playing) return;
+    if (!this.photo && (this.flat > 0.5 || this.playing)) return;
+    const [low, high] = this.photo ? [-1.4, 1.4] : [-0.12, 1.2];
     this.yaw -= right;
-    this.pitch = Math.max(-0.12, Math.min(1.2, this.pitch + down));
-    this.lastDrag = performance.now() / 1000;
+    this.pitch = Math.max(low, Math.min(high, this.pitch + down));
+    this.lastDrag = this.now;
   }
 
   /** Starts a blow of the sword. */
@@ -309,6 +388,11 @@ export class Game {
   /** Places the camera behind the player, over the chessboard, or far away with a long lens for the isometric view. */
   aim(camera: PerspectiveCamera, time: number, dt: number): void {
     const { ride } = this;
+    this.now = time;
+    if (this.photo) {
+      this.photo.aim(camera, this.yaw, this.pitch);
+      return;
+    }
     const iso = this.iso && !this.playing;
     this.flat += ((iso ? 1 : 0) - this.flat) * (CALM.matches ? 1 : Math.min(1, dt * 5));
     if (Math.abs(this.flat - (iso ? 1 : 0)) < 0.001) this.flat = iso ? 1 : 0;
@@ -332,15 +416,9 @@ export class Game {
     const near = EYE.span * (ride ? 1.05 + rush * 0.25 : 1);
     const span = near * Math.pow(ISO.span / near, t) * this.zoom;
     const distance = span / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    const back = new Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    const eye = new Vector3(this.hero.x, this.hero.y + (ride?.kind === 'horse' ? 3.6 : 3.1), this.hero.z);
-    const room = t < 0.5 ? Math.max(1.6, this.city.castRay(eye, back, distance + 0.4) - 0.4) : distance;
-    camera.position.copy(eye).addScaledVector(back, room);
-    camera.position.y = Math.max(0.6, camera.position.y);
+    this.follow(camera, distance, yaw, pitch);
     camera.near = Math.max(0.2, distance - 420);
     camera.far = distance + 1700;
-    camera.up.set(0, 1, 0);
-    camera.lookAt(eye);
     if (ride && !iso) camera.rotateZ(-ride.lean * 0.12 * (1 - t));
     const jolt = this.feel.shake ** 2 * 0.03;
     camera.rotateX(jolt * Math.sin(time * 71));
@@ -350,14 +428,28 @@ export class Game {
     if (iso && t === 1) this.yaw = ISO.yaw;
   }
 
+  /** Puts the camera at a distance behind the player, and in front of the walls there. */
+  private follow(camera: PerspectiveCamera, distance: number, yaw: number, pitch: number): void {
+    const back = new Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    const eye = new Vector3(this.hero.x, this.hero.y + (this.ride?.kind === 'horse' ? 3.6 : 3.1), this.hero.z);
+    const room = this.flat < 0.5 ? Math.max(1.6, this.city.castRay(eye, back, distance + 0.4) - 0.4) : distance;
+    camera.position.copy(eye).addScaledVector(back, room);
+    camera.position.y = Math.max(0.6, camera.position.y);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(eye);
+  }
+
   /** Connects keys, drags, taps and the wheel. */
   listen(canvas: HTMLElement, camera: PerspectiveCamera): void {
-    let drag: { id: number; x: number; y: number; moved: number } | null = null;
+    this.camera = camera;
+    this.listenToKeys();
+    this.listenToPointer(canvas, camera);
+  }
 
+  /** Connects the keys. */
+  private listenToKeys(): void {
     window.addEventListener('keydown', (e) => {
-      // A dialog keeps its keys, and a button keeps those that press it.
-      const at = e.target as Element;
-      if (e.metaKey || e.ctrlKey || covered() || (at.closest('button') && ['Space', 'Enter'].includes(e.code))) return;
+      if (belongsElsewhere(e)) return;
       this.hand = 'keys';
       this.keys.learn(e.code, e.key);
       const action = this.keys.action(e.code);
@@ -373,10 +465,19 @@ export class Game {
     });
     // After a click, the keys belong to the game again; the detail is 0 for a button that a key pressed.
     window.addEventListener('click', (e) => {
-      if (e.detail) (e.target as Element).closest('button')?.blur();
+      if (e.detail) (e.target as Element).closest<HTMLElement>('button, input')?.blur();
+    });
+    // The same for a slider or a list, when the player changed it with the pointer and not with keys.
+    window.addEventListener('change', ({ target }) => {
+      const at = target as HTMLElement;
+      if (!at.matches(':focus-visible')) at.blur();
     });
     window.addEventListener('blur', () => this.held.clear());
+  }
 
+  /** Connects drags, taps and the wheel. */
+  private listenToPointer(canvas: HTMLElement, camera: PerspectiveCamera): void {
+    let drag: { id: number; x: number; y: number; moved: number } | null = null;
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', (e) => {
       if (drag) return;
@@ -396,18 +497,25 @@ export class Game {
       if (drag?.id !== e.pointerId) return;
       const tapped = drag.moved < 6;
       drag = null;
-      if (!tapped) return;
+      if (!tapped || this.photo) return;
       const box = canvas.getBoundingClientRect();
-      const ray = new Raycaster();
-      const at = new Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
-      ray.setFromCamera(at, camera);
-      if (this.playing) this.match.tap(ray.ray.origin, ray.ray.direction);
-      else if (!this.ride) this.tap(ray.ray.origin, ray.ray.direction, camera.fov);
+      this.tapAt(new Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), camera);
     });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.zoom = Math.max(0.6, Math.min(2.2, this.zoom * Math.exp(e.deltaY * 0.001)));
+      const factor = Math.exp(e.deltaY * 0.001);
+      if (this.photo) this.photo.zoom(factor);
+      else this.zoom = Math.max(0.6, Math.min(2.2, this.zoom * factor));
     }, { passive: false });
+  }
+
+  /** Gives a tap on a point of the picture to the chessboard or to the hero. */
+  private tapAt(point: Vector2, camera: PerspectiveCamera): void {
+    const caster = new Raycaster();
+    caster.setFromCamera(point, camera);
+    const { ray } = caster;
+    if (this.playing) this.match.tap(ray.origin, ray.direction);
+    else if (!this.ride) this.tap(ray.origin, ray.direction, camera.fov);
   }
 
   /** Movement orders from the keys, the stick and the controller, as right and forward. */
@@ -415,10 +523,10 @@ export class Game {
     if (covered()) return [0, 0];
     const { pad } = this.feel;
     let right = this.stick.x + pad.move.x;
-    let forward = this.stick.y + pad.move.y + pad.gas;
-    const buttons = Object.keys(BUTTONS).map(Number).filter((button) => pad.holds(button)).map((button) => BUTTONS[button]);
+    let forward = this.stick.y + pad.move.y;
+    const buttons = Object.keys(BUTTONS).map(Number).filter((button) => pad.holds(button)).map((button) => BUTTONS[button]!);
     for (const order of new Set([...this.held, ...buttons])) {
-      const [r, f] = (order !== 'options' && WAYS[order]) || [0, 0];
+      const [r, f] = WAYS[order as Action] ?? [0, 0];
       right += r;
       forward += f;
     }
@@ -479,7 +587,8 @@ export class Game {
 
   /** Advances the ride under the hero. */
   private drive(ride: Ride, dt: number): void {
-    const [steer, gas] = this.wish();
+    const [steer, forward] = this.wish();
+    const gas = Math.max(-1, Math.min(1, forward + this.feel.pad.gas));
     // The end of a stick makes a horse gallop, but it lifts no wheel of a bike.
     const boost = this.held.has('run') || this.feel.pad.holds(PAD.leftStick) || (ride.kind === 'horse' && forwardMost(this.stick, this.feel.pad.move));
     const hoofs = Math.floor(ride.travelled / 1.3);
@@ -628,6 +737,11 @@ export class Game {
     camera.updateMatrixWorld();
     this.yaw = Math.PI;
     this.pitch = 0.3;
+  }
+
+  /** Sends the hero on foot to the nearest free place of a point on the map. */
+  goTo(point: Point): void {
+    if (!this.playing && !this.ride) this.send(nearestFree(point));
   }
 
   /** Sends the hero to the square, the ride or the black pawn that a tap ray meets. */

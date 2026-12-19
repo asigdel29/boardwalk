@@ -40,6 +40,9 @@ Other players are in the same city. Nobody needs an account. The game also works
 - Meet other players. One world holds 40 guests.
 - Stay for the evening. A day has 12 minutes, with rain, storm, snow and fog. The lamps and the windows shine at night.
 - Set the hour and the weather, if you do not want to wait.
+- Find the 16 lost pieces of White. Some of them are in the air, and only a jump gets them.
+- Open the map to see pawns, rides, players and lost pieces. Tap the map to walk there.
+- Stop the city in the photo mode, move a free camera, and save a postcard.
 - Change to the isometric view of the full city.
 - Play with a mouse and keys, with fingers on a phone, or with a controller. You can change each key.
 
@@ -134,10 +137,14 @@ flowchart LR
 | Drag, wheel | Drag | Right stick | Look around, zoom |
 | Click | Tap | | Go there, attack a pawn, or ride |
 | I, P | Menu "View" | Y | Isometric view, large pixels |
+| F | Menu "View" | Left bumper | Photo mode |
+| C | Menu "View" | Back | Map |
 | M | Options | Start | Sound on or off |
 | | Options | Start | Set the hour and the weather |
 
 On the chessboard, the movement keys or the direction buttons move a frame from square to square. Space or A chooses the square under the frame.
+
+In the photo mode, the movement keys or the left stick move the camera. E or the right trigger moves it up. Shift or the left trigger moves it down. The wheel changes the lens. Space or A takes the picture. Escape or B ends the mode.
 
 To change a key, open "Options" and then "Keys...". If a different action has the new key, the two actions exchange their keys.
 
@@ -160,7 +167,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 
 | Command | Content |
 | --- | --- |
-| `npm test` | Map, sky, keys, controller, rides, chess, paper, network, relay and site functions. |
+| `npm test` | Map, sky, keys, controller, lost pieces, rides, chess, paper, network, relay and site functions. |
 | `npm run build` | Types of all files, and the production files. |
 | `sh scripts/gate.sh` | All tests, the size limit, the code quality numbers and the factory declaration. |
 | `sh scripts/gate.sh origin/main` | The same, and the comparison with the base. CI does the same for each pull request. |
@@ -187,7 +194,7 @@ untitled-game/
 - After a yes, the cookie has a random number. PostHog gets this number, so that it can connect the visits of one person. A later version of the site can use it to remember its visitors.
 - After a no, the cookie has only the word `no`.
 - The relay knows a page by a random number, which the page forgets when it closes. The relay uses the address of a visitor only to count the guests from one address, and keeps it only during the connection.
-- The browser keeps the choice of the player about sound. The site does not send this choice.
+- The browser keeps the choice about sound, the changed keys and the lost pieces that the player has found. The site does not send them.
 - A browser with Global Privacy Control gives a no at each visit, without a question.
 - The error log has no data about the visitor, so it also works without a yes. The server of the site sends a copy to PostHog if `VITE_POSTHOG_KEY` is there.
 

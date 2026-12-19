@@ -15,6 +15,7 @@ import { air, inkTime, sunlit, view } from './shade';
 import { sunAt } from './sky';
 import type { Light } from './sky';
 import { inkMaterial, instances, outline } from './surface';
+import { Treasure } from './treasure';
 
 /** Roles of the people on the streets. */
 const CROWD: Role[] = ['pawn', 'queen', 'bishop', 'rook', 'king'];
@@ -62,6 +63,8 @@ export class Picture {
   /** Size and scale of the canvas, time of the last picture, step of the last shadow, and the last texts. */
   private shape = '';
   private last = 0;
+  /** Seconds that the moving things have had; they stop in the photo mode. */
+  private time = 0;
   private beat = 0;
   private hud = '';
 
@@ -86,10 +89,11 @@ export class Picture {
       guests: [false, true].map((black) => new Troop(GUESTS, 'hero', black)),
       stable: new Stable(game.rides.length + GUESTS),
       traffic: new Traffic(),
+      treasure: new Treasure(),
       scenery: new Scenery(game.city.chimneys),
     };
     this.parts = parts;
-    const moving = [parts.hero, ...parts.citizens, ...parts.guests, parts.rivals, parts.stable, parts.traffic, parts.scenery];
+    const moving = [parts.hero, ...parts.citizens, ...parts.guests, parts.rivals, parts.stable, parts.traffic, parts.treasure, parts.scenery];
     const scene = new Scene().add(this.dome, this.sun, chosen, parts.marker);
     scene.add(...[game.city, game.match, ...moving].map(({ node }) => node));
     this.ink = new InkPass(this.renderer, scene, this.camera, this.lamps);
@@ -116,6 +120,12 @@ export class Picture {
       this.draw(Math.min((now - this.last) / 1000, 0.05));
       this.last = now;
     }).catch(onLoss);
+  }
+
+  /** Draws the picture again and gives its canvas. The canvas is empty after this task, so the caller reads it at once. */
+  snap(): HTMLCanvasElement {
+    this.ink.render();
+    return this.renderer.domElement;
   }
 
   /** Gives the canvas the size of its place. */
@@ -183,13 +193,25 @@ export class Picture {
     }
   }
 
+  /** Puts the frame at the goal of a walk, where it blinks, or at the landing place of a jump. */
+  private markGoal(time: number): void {
+    const { game: { goal }, parts: { chosen } } = this;
+    chosen.visible = goal !== null && (goal.landing || Math.floor(time * 5) % 3 !== 0);
+    if (!goal) return;
+    const { at, landing } = goal;
+    const c = landing ? at : centre(toTile(at.x), toTile(at.z));
+    chosen.position.set(c.x, groundHeight(at) + 0.02, c.z);
+    chosen.scale.setScalar(landing ? 0.35 : 1);
+  }
+
   /** Moves the world by a number of seconds and draws it. */
   private draw(frame: number): void {
     const { camera, game, parts } = this;
-    const dt = game.feel.pass(frame);
-    const time = performance.now() / 1000;
+    const dt = game.photo ? 0 : game.feel.pass(frame);
+    if (!game.photo) this.time += frame;
+    const { time } = this;
     inkTime.value = time;
-    game.step(dt);
+    game.step(dt, frame);
     game.aim(camera, time, dt);
     this.ink.star(game.feel.star ? game.feel.spot : null, camera);
     this.ink.aim(game.yaw, game.pitch, camera, this.renderer.domElement.height, game.flat, game.hero);
@@ -229,34 +251,26 @@ export class Picture {
     });
     parts.traffic.step(dt, game.hero, camera.position, sees);
     parts.scenery.step(time, camera.position);
+    parts.treasure.step(time, game.pieces.found, sees);
     game.match.step(dt, time, game.playing, sees);
 
-    // The frame marks the goal of a walk, or the landing place of a jump.
-    const landing = game.ride && game.ride.air > 0.25 ? game.ride.landing() : null;
-    const goal = game.playing ? null : landing ?? game.path.at(-1);
-    parts.chosen.visible = Boolean(goal) && (landing !== null || Math.floor(time * 5) % 3 !== 0);
-    if (goal) {
-      const c = landing ?? centre(toTile(goal.x), toTile(goal.z));
-      parts.chosen.position.set(c.x, groundHeight(goal) + 0.02, c.z);
-      parts.chosen.scale.setScalar(landing ? 0.35 : 1);
-    }
+    this.markGoal(time);
     parts.marker.visible = game.flat > 0.6;
     parts.marker.position.set(game.hero.x, 7.5 + Math.floor(Math.abs(Math.sin(time * 3)) * 4) * 0.4, game.hero.z);
     game.city.update(camera.position);
 
     // Shadows move in steps too: 30 times a second is enough for a picture of 1988.
-    const beat = Math.floor(time * 30);
+    const beat = Math.floor(performance.now() * 0.03);
     if (beat !== this.beat) {
       const light = game.sky.light();
       this.weather(light);
       this.followSun(new Vector3(...light.way));
+      const hud = game.hud();
+      const text = JSON.stringify(hud);
+      if (text !== this.hud) this.onHud(hud);
+      this.hud = text;
     }
     this.beat = beat;
-
-    const hud = game.hud();
-    const text = JSON.stringify(hud);
-    if (text !== this.hud) this.onHud(hud);
-    this.hud = text;
     this.ink.render();
   }
 }
