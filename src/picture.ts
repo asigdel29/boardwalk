@@ -137,12 +137,14 @@ export class Picture {
   }
 
   /** Moves the world by a number of seconds and draws it. */
-  private draw(dt: number): void {
+  private draw(frame: number): void {
     const { camera, game, parts } = this;
+    const dt = game.feel.pass(frame);
     const time = performance.now() / 1000;
     inkTime.value = time;
     game.step(dt);
     game.aim(camera, time, dt);
+    this.ink.star(game.feel.star ? game.feel.spot : null, camera);
     this.ink.aim(game.yaw, game.pitch, camera, this.renderer.domElement.height, game.flat, game.hero);
 
     // Moving things are drawn when they are large enough and in the picture, or so near that their shadow can be.
@@ -153,22 +155,22 @@ export class Picture {
     };
 
     // Limbs move in twelve steps a second, like the hand-drawn frames of the period.
-    const frame = (n: number): number => Math.floor(n * 3) / 3;
+    const twelfth = (n: number): number => Math.floor(n * 3) / 3;
     parts.stable.clear();
     for (const ride of game.rides) {
       if (ride !== game.ride && sees(new Vector3(ride.at.x, ride.at.y + 1, ride.at.z), 1.5)) parts.stable.put(ride.kind, ride.at, ride);
     }
-    const pose = { stride: frame(game.stride), swing: game.swing, burst: 0 };
+    const pose = { stride: twelfth(game.stride), swing: game.swing, burst: 0 };
     parts.hero.clear();
     if (game.ride) parts.hero.seat(parts.stable.put(game.ride.kind, game.ride.at, game.ride), { ...pose, seat: game.ride.kind });
     else parts.hero.put(game.hero, game.heading, pose);
 
     for (const troop of parts.guests) troop.clear();
-    for (const guest of game.link.guests.at(performance.now(), dt)) {
+    for (const guest of game.link.guests.at(performance.now(), frame)) {
       const at = new Vector3(guest.x, guest.y, guest.z);
       if (!sees(at, 2)) continue;
       const troop = parts.guests[guest.id % 2];
-      const look = { stride: guest.speed > 0.5 ? frame(guest.travelled * 1.5) : 0, swing: guest.blow, burst: 0 };
+      const look = { stride: guest.speed > 0.5 ? twelfth(guest.travelled * 1.5) : 0, swing: guest.blow, burst: 0 };
       if (!guest.mount) troop.put(at, guest.heading, look);
       else troop.seat(parts.stable.put(guest.mount, at, { ...guest, air: Number(guest.air), steer: guest.lean }), { ...look, seat: guest.mount });
     }
@@ -176,7 +178,7 @@ export class Picture {
     for (const troop of parts.citizens) troop.clear();
     game.citizens.forEach((w, i) => {
       w.step(dt, w.at.distanceTo(game.hero) < 1.4);
-      if (sees(w.at, 2)) parts.citizens[i % CROWD.length].put(w.at, w.heading, { stride: frame(w.walked * 2.4), swing: 0, burst: 0 });
+      if (sees(w.at, 2)) parts.citizens[i % CROWD.length].put(w.at, w.heading, { stride: twelfth(w.walked * 2.4), swing: 0, burst: 0 });
     });
     parts.rivals.clear();
     game.rivals.forEach(({ walker, burst }, i) => {
@@ -186,7 +188,7 @@ export class Picture {
         walker.heading = turnTo(walker.heading, Math.atan2(game.hero.x - walker.at.x, game.hero.z - walker.at.z), dt * 6);
       }
       const shake = near && !burst ? 0.12 + Math.abs(Math.sin(time * 7)) * 0.16 : 0;
-      if (sees(walker.at, 2)) parts.rivals.put(walker.at, walker.heading, { stride: near ? 0 : frame(walker.walked * 2.4), swing: shake, burst }, i);
+      if (sees(walker.at, 2)) parts.rivals.put(walker.at, walker.heading, { stride: near ? 0 : twelfth(walker.walked * 2.4), swing: shake, burst }, i);
     });
     parts.traffic.step(dt, game.hero, camera.position, sees);
     parts.scenery.step(time, camera.position);

@@ -24,7 +24,7 @@ const RELAYS: string[] = (import.meta.env?.VITE_RELAY ?? (import.meta.env?.DEV ?
 /** Bytes of one stance: sequence number or slot, x, z, y, heading, flags, nose and lean. server/world.go has the same size. */
 const SIZE = 10;
 
-/** Milliseconds between two packets of this player. */
+/** Milliseconds between two packets of this player, and between two snapshots of the relay. */
 const BEAT = 50;
 
 /** The picture shows the guests this many milliseconds late, so that there is a snapshot on both sides of the moment. */
@@ -102,7 +102,11 @@ function blend(a: Stance, b: Stance, t: number): Stance {
 
 /** The guests of one world, as the snapshots tell. */
 export class Guests {
-  private news: { time: number; snapshot: Snapshot }[] = [];
+  /** Last snapshots with their numbers, which count on when the tick goes around. */
+  private news: { beat: number; snapshot: Snapshot }[] = [];
+  /** Time of the last snapshot, and the time of beat 0 by the clock of the page. */
+  private heard = 0;
+  private start = 0;
   private readonly shown = new Map<number, Guest>();
 
   /** Number of guests in the last picture. */
@@ -113,9 +117,17 @@ export class Guests {
   /** Takes a packet that arrived at a time in milliseconds; late and broken packets change nothing. */
   take(packet: Uint8Array, time: number): void {
     const snapshot = decode(packet);
+    if (!snapshot) return;
+    if (time - this.heard > FORGET) this.news = [];
     const last = this.news.at(-1);
-    if (!snapshot || (last && time - last.time < FORGET && ((snapshot.tick - last.snapshot.tick) & 255) - 1 > 127)) return;
-    this.news.push({ time, snapshot });
+    const ahead = last ? (snapshot.tick - last.snapshot.tick) & 255 : 1;
+    if (ahead === 0 || ahead > 127) return;
+    const beat = last ? last.beat + ahead : 0;
+    // The network delays each packet by another time. The fastest packets tell the true time of a beat, and the others move it a little.
+    const start = time - beat * BEAT;
+    this.start = last ? Math.min(start, this.start + (start - this.start) * 0.05) : start;
+    this.heard = time;
+    this.news.push({ beat, snapshot });
     if (this.news.length > 12) this.news.shift();
   }
 
@@ -127,13 +139,13 @@ export class Guests {
 
   /** Guests at a time in milliseconds, dt seconds after the last call. */
   at(time: number, dt: number): Guest[] {
-    const moment = time - DELAY;
-    const next = this.news.findIndex((n) => n.time >= moment);
+    const moment = (time - DELAY - this.start) / BEAT;
+    const next = this.news.findIndex((n) => n.beat >= moment);
     const to = next < 0 ? this.news.length - 1 : next;
     const [a, b] = [this.news[Math.max(0, to - 1)], this.news[to]];
     if (!b) return [];
-    const span = b.time - a.time;
-    const t = span ? Math.max(0, Math.min(moment, b.time + GUESS) - a.time) / span : 1;
+    const span = b.beat - a.beat;
+    const t = span ? Math.max(0, Math.min(moment, b.beat + GUESS / BEAT) - a.beat) / span : 1;
     for (const id of this.shown.keys()) if (!b.snapshot.stances.has(id)) this.shown.delete(id);
     for (const [id, stance] of b.snapshot.stances) {
       if (id === b.snapshot.self) continue;

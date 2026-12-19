@@ -31,6 +31,65 @@ test('a bike accelerates, jumps from a ramp and lands', () => {
   assert.equal(ride.air, 0);
 });
 
+/** Drives a bike over a ramp, orders a jump some seconds after its edge (or before, if negative), and returns the highest point. */
+function late(seconds: number): number {
+  const ramp = RAMPS[0];
+  const heading = (ramp.turns * Math.PI) / 2;
+  const start = (): Ride => new Ride({ kind: 'bike', x: ramp.x - Math.sin(heading) * 30, z: ramp.z - Math.cos(heading) * 30, heading });
+  const scout = start();
+  let edge = 0;
+  while (scout.air === 0 && edge < 600) {
+    scout.step(FULL, 1 / 60, free);
+    edge++;
+  }
+  assert.ok(edge > 60 && edge < 600, `the bike leaves the ramp in frame ${edge}`);
+  const ride = start();
+  let top = 0;
+  for (let i = 0; i < 600; i++) {
+    ride.step({ ...FULL, hop: i === edge + Math.round(seconds * 60) }, 1 / 60, free);
+    top = Math.max(top, ride.at.y);
+  }
+  return top;
+}
+
+test('a jump at the edge of a ramp goes higher, also a little too late, but not from the air', () => {
+  const [none, just, slow, never] = [late(99), late(-0.02), late(0.08), late(0.3)];
+  assert.ok(just > none + 1, `${just} against ${none}`);
+  assert.ok(slow > none + 1, `${slow} against ${none}`);
+  assert.equal(never, none);
+});
+
+test('an order to jump shortly before the landing works at the landing, one time', () => {
+  for (const [early, jumps] of [[0.1, 2], [0.3, 1]]) {
+    const scout = new Ride(STATIONS[0]);
+    let landing = 0;
+    scout.step({ ...FULL, gas: 0, hop: true }, 1 / 60, free);
+    while (scout.air) {
+      scout.step({ ...FULL, gas: 0 }, 1 / 60, free);
+      landing++;
+    }
+    const ride = new Ride(STATIONS[0]);
+    let leaps = 0;
+    let falls = 0;
+    for (let i = 0; i < 200; i++) {
+      ride.step({ ...FULL, gas: 0, hop: i === 0 || i === landing - Math.round(early * 60) }, 1 / 60, free);
+      leaps += Number(ride.leapt);
+      falls += Number(ride.impact > 0);
+    }
+    assert.deepEqual([leaps, falls], [jumps, jumps], `an order ${early} s early`);
+  }
+});
+
+test('a second order just after a jump does not jump again in the air', () => {
+  const ride = new Ride(STATIONS[0]);
+  let leaps = 0;
+  for (let i = 0; i < 20; i++) {
+    ride.step({ ...FULL, gas: 0, hop: i === 0 || i === 4 }, 1 / 60, free);
+    leaps += Number(ride.leapt);
+  }
+  assert.equal(leaps, 1);
+});
+
 test('the jump does not depend much on the frame rate', () => {
   const [slow, fast] = [jump(30, 30), jump(30, 120)];
   assert.ok(Math.abs(slow.top - fast.top) < 1, `${slow.top} against ${fast.top}`);

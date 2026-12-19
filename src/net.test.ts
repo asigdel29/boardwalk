@@ -34,13 +34,47 @@ test('guests move evenly, also over a lost packet, and late packets change nothi
   for (let i = 0; i < 40; i++) if (i % 9 !== 5) guests.take(snapshot(0, (i + 240) & 255, { 0: still, 3: place(i * 50) }), i * 50);
   guests.take(snapshot(0, (240 + 20) & 255, { 0: still, 3: { ...still, x: 0 } }), 1955);
   let before = NaN;
+  let steps = 0;
   for (let ms = 1500; ms < 1960; ms += 16) {
     const [guest, ...rest] = guests.at(ms, 0.016);
     assert.equal(rest.length, 0, 'the player does not see himself');
     assert.equal(guest.id, 3);
     if (before) assert.ok(Math.abs(guest.x - before - speed * 0.016) < 0.05, `step at ${ms}: ${guest.x - before}`);
+    steps += Number(before > 0);
     before = guest.x;
   }
+  assert.equal(steps, 28);
+});
+
+test('on a bad network a guest never runs backward and stays near the truth', () => {
+  // Fixed seeds, so that a failure comes again.
+  let looks = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    let state = seed;
+    const random = (): number => (state = (state * 48271) % 2147483647) / 2147483647;
+    const packets: { time: number; bytes: Uint8Array }[] = [];
+    for (let i = 0; i < 200; i++) {
+      if (random() < 0.15) continue;
+      const bytes = snapshot(0, (i + 200) & 255, { 0: still, 3: { ...still, x: 100 + i * 0.5 } });
+      const time = i * 50 + random() * 70;
+      packets.push({ time, bytes });
+      if (random() < 0.1) packets.push({ time: time + random() * 400, bytes });
+    }
+    packets.sort((a, b) => a.time - b.time);
+    const guests = new Guests();
+    let x = 0;
+    let next = 0;
+    for (let ms = 0; ms < 10000; ms += 16) {
+      while (next < packets.length && packets[next].time <= ms) guests.take(packets[next].bytes, packets[next++].time);
+      const guest = guests.at(ms, 0.016).at(0);
+      if (!guest || ms < 1000) continue;
+      looks++;
+      assert.ok(guest.x >= x - 0.05, `seed ${seed}: from ${x} back to ${guest.x} at ${ms}`);
+      assert.ok(Math.abs(guest.x - (100 + ((ms - 110) / 50) * 0.5)) < 1, `seed ${seed}: ${guest.x} at ${ms}`);
+      x = guest.x;
+    }
+  }
+  assert.ok(looks > 20000, `only ${looks} looks`);
 });
 
 test('a guest that leaves is gone, and silence stops the movement', () => {

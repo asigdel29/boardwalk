@@ -1,8 +1,8 @@
 // The 1-bit look: the pass that traces ink lines and turns the frame into pure ink and paper.
-import { NearestFilter, RedFormat, RenderPipeline, Vector2 } from 'three/webgpu';
-import type { PerspectiveCamera, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
+import { NearestFilter, RedFormat, RenderPipeline, Vector2, Vector3 } from 'three/webgpu';
+import type { PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cos, float, floor, fract, max, min, mix, mod, mrt, mx_noise_float, normalView, normalWorld, output, pass, positionView,
+  Fn, If, abs, atan, attribute, cos, float, floor, fract, max, min, mix, mod, mrt, mx_noise_float, normalView, normalWorld, output, pass, positionView,
   screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sqrt, step, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { view } from './surface';
@@ -23,8 +23,13 @@ export class InkPass {
   private readonly yaw = uniform(0);
   private readonly pitch = uniform(0);
   private readonly fov = uniform(1);
+  /** Middle of the star of a hit in picture pixels, and its size; no size means no star. */
+  private readonly hit = uniform(new Vector3());
+
+  private readonly canvas: HTMLCanvasElement;
 
   constructor(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera) {
+    this.canvas = renderer.domElement;
     const scenePass: Node = pass(scene, camera, { samples: 0, minFilter: NearestFilter, magFilter: NearestFilter });
     const id = attribute('ink', 'vec4').z;
     // Walls that face east or west are shaded with strokes to one side, north and south walls with strokes to the other.
@@ -51,6 +56,19 @@ export class InkPass {
     view.eye.value.copy(camera.position);
     view.pixel.value = (2 * Math.tan(fov / 2)) / height;
     view.hero.value.copy(flat > 0 ? camera.position : hero).y += 1.4;
+  }
+
+  /** Shows the star of a hit at a place in the world, or no star. */
+  star(at: Vector3 | null, camera: PerspectiveCamera): void {
+    const { value } = this.hit;
+    if (!at) {
+      value.z = 0;
+      return;
+    }
+    const { width, height } = this.canvas;
+    const far = at.distanceTo(camera.position);
+    value.copy(at).project(camera);
+    value.set((value.x * 0.5 + 0.5) * width, (0.5 - value.y * 0.5) * height, (3.2 * height) / (2 * far * Math.tan((camera.fov * Math.PI) / 360)));
   }
 
   /** Draws one frame. */
@@ -144,6 +162,12 @@ export class InkPass {
       const shade = step(threshold, tone).toVar();
       // The sky costs more than all the rest. The pixels beside it take part, because the rim of a cloud compares neighbours.
       If(max(here.w, left.w, right.w, up.w, down.w).greaterThan(SKY - 1), () => { shade.assign(mix(shade, this.sky(at), step(SKY - 1, here.w))); });
+      // For a few frames, a star with eleven points turns ink to paper and paper to ink around a hit.
+      If(this.hit.z.greaterThan(0), () => {
+        const from = screenCoordinate.xy.sub(this.hit.xy).toVar();
+        const point = abs(fract(atan(from.y, from.x).mul(11 / (2 * Math.PI))).sub(0.5)).mul(2);
+        shade.assign(mix(shade, shade.oneMinus(), step(from.length(), this.hit.z.mul(point.mul(0.55).add(0.45)))));
+      });
       return vec4(vec3(shade), 1);
     })();
   }

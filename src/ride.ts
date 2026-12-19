@@ -16,6 +16,10 @@ const GRAVITY = 17;
 
 const BRAKE = 24;
 
+/** Seconds after the ground falls away in which a jump still works, and seconds before the landing in which an order to jump is kept. */
+const LATE = 0.12;
+const EARLY = 0.15;
+
 /** One horse or bike. */
 export class Ride {
   readonly kind: Mount;
@@ -30,6 +34,12 @@ export class Ride {
   nose = 0;
   /** Seconds since the last contact with the ground. */
   air = 0;
+  /** True in the step of a jump, and the speed of a landing in m/s in the step of that landing. */
+  leapt = false;
+  impact = 0;
+  /** Seconds since the last order to jump, and true from a jump to the landing. */
+  private asked = Infinity;
+  private jumped = false;
   /** Metres travelled, for the wheels and the gait. */
   travelled = 0;
   /** Steering of the last step, for the handlebar. */
@@ -46,15 +56,21 @@ export class Ride {
     const nature = NATURE[this.kind];
     const grounded = this.air === 0;
     const { at } = this;
+    this.asked = reins.hop ? 0 : this.asked + dt;
+    this.leapt = this.asked <= EARLY && !this.jumped && this.air <= LATE;
+    this.impact = 0;
+    if (this.leapt) {
+      // The climb of a ramp stays, so a jump at the edge goes higher than the ramp alone.
+      this.climb = Math.max(0, this.climb) + nature.hop;
+      this.air ||= 0.001;
+      this.asked = Infinity;
+      this.jumped = true;
+    }
     if (grounded) {
       const top = reins.boost && this.kind === 'horse' ? nature.boost : nature.top;
       if (reins.gas > 0 && this.speed < top * reins.gas) this.speed = Math.min(top * reins.gas, this.speed + nature.pull * (1.15 - this.speed / nature.boost) * dt);
       else if (reins.gas < 0) this.speed = Math.max(-3, this.speed - BRAKE * -reins.gas * dt);
       else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (this.kind === 'horse' ? 7 : 4) * dt);
-      if (reins.hop) {
-        this.climb = nature.hop;
-        this.air = 0.001;
-      }
     }
     // Steering needs speed, gets stiff at high speed and is weak in the air.
     const grip = Math.min(1, Math.abs(this.speed) / 4) * Math.sign(this.speed) / (1 + Math.abs(this.speed) / 26);
@@ -89,6 +105,8 @@ export class Ride {
       if (at.y <= ground) {
         at.y = ground;
         this.air = 0;
+        this.jumped = false;
+        this.impact = -this.climb;
       }
     }
     const raise = this.kind === 'bike' && reins.boost && this.speed > 2 ? 0.6 : 0;

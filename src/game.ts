@@ -5,6 +5,7 @@ import { StreetWalker, allStreets, streetTiles } from './actors';
 import { BOARD, COLS, DEPTH, STATIONS, TILE, apart, centre, codeAt, findPath, groundHeight, isOpen, nearestFree, toTile, turnTo } from './city';
 import type { Mount, Point } from './city';
 import type { City } from './cityMesh';
+import { CALM, Feel } from './feel';
 import type { Match } from './match';
 import { Link } from './net';
 import type { Stance } from './net';
@@ -24,9 +25,6 @@ const ARM = 3.4;
 const ISO = { yaw: (-135 * Math.PI) / 180, pitch: Math.PI / 6, fov: 8, span: 78 };
 const EYE = { fov: 40, span: 8.6 };
 
-/** Wish of the player for less motion. */
-const CALM = matchMedia('(prefers-reduced-motion: reduce)');
-
 /** Number of people on the streets. */
 const CITIZENS = 60;
 
@@ -35,6 +33,20 @@ const KEYS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
+
+/** Seconds for which a lesson stays if the player does not do what it says. */
+const PATIENCE = 20;
+
+/** Short lessons, one at a time, each at the moment when it helps: the text for keys and for fingers, when it helps, and when it is learned. */
+const LESSONS: { keys: string; touch: string; now: (g: Game) => boolean; learned: (g: Game) => boolean }[] = [
+  { keys: 'Walk with W A S D, or click a square', touch: 'Walk with the stick, or tap a square', now: () => true, learned: (g) => g.walked > 4 || g.ride !== null },
+  { keys: 'Drag to look around', touch: 'Drag to look around', now: (g) => g.ride === null, learned: (g) => g.lastDrag > 0 },
+  { keys: 'The arrow leads to a black pawn', touch: 'The arrow leads to a black pawn', now: (g) => g.ride === null, learned: (g) => g.rivals.some((r) => r.burst > 0) },
+  { keys: 'Ride at a ramp, and press Space at its edge', touch: 'Ride at a ramp, and tap Jump at its edge', now: (g) => g.ride !== null, learned: (g) => (g.ride?.air ?? 0) > 0.8 },
+];
+
+/** True for a player who has fingers on the screen and no mouse. */
+const FINGERS = matchMedia('(pointer: coarse)').matches;
 
 /** A black pawn and the seconds since its capture; 0 while it stands. */
 type Rival = { walker: StreetWalker; burst: number };
@@ -45,8 +57,11 @@ export type Hud = {
   /** Thing in reach: a ride or the chessboard. */
   near: Mount | 'chess' | null;
   riding: Mount | null;
-  /** Direction and distance of the nearest black pawn. */
+  /** Distance of the nearest black pawn, and its direction in sixteenths of a turn to the right. */
   hint: string;
+  turn: number;
+  /** Lesson for this moment, or nothing. */
+  lesson: string;
   /** Part of the city that is ready, from 0 to 1. */
   ready: number;
   /** Number of players in this world, or 0 without a relay. */
@@ -77,8 +92,17 @@ export class Game {
   readonly held = new Set<string>();
   /** Touch stick: right and forward, from -1 to 1. */
   readonly stick = { x: 0, y: 0 };
-  /** Orders that wait for the next frame. */
+  /** Orders that wait for the next frame, or for the end of the blow that is under way. */
   private hop = false;
+  private again = false;
+  /** True when the paper is gone and the player sees the city. */
+  open = false;
+  /** Metres on foot. */
+  walked = 0;
+  /** Lessons that are not learned, and the seconds for which the first one that fits has been there. */
+  private lessons = [...LESSONS];
+  private patience = 0;
+  readonly feel = new Feel();
   readonly citizens = streetTiles(CITIZENS, 2).map((t, i) => new StreetWalker(t, 1.5 + (i % 3) * 0.3, i % 2 ? 2.9 : 3.2));
   rivals: Rival[] = [];
   /** True while the hero plays chess; the board then owns taps and the camera. */
@@ -95,6 +119,7 @@ export class Game {
     this.dry.copy(this.hero);
     this.yaw = (yaw * Math.PI) / 180;
     this.heading = this.yaw;
+    this.match.onHit = (at) => this.feel.hit(at);
     this.restart();
   }
 
@@ -118,25 +143,42 @@ export class Game {
     else this.walk(dt);
     this.hop = false;
     if (!this.playing) this.strike(dt);
+    if (this.open) this.teach(dt);
+  }
+
+  /** Forgets the lessons that the player knows, and the one that has been there too long. */
+  private teach(dt: number): void {
+    const before = this.lesson();
+    this.patience += dt;
+    this.lessons = this.lessons.filter((lesson) => !lesson.learned(this) && !(lesson === before && this.patience > PATIENCE));
+    if (this.lesson() !== before) this.patience = 0;
+  }
+
+  /** First lesson that helps now. */
+  private lesson(): (typeof LESSONS)[number] | undefined {
+    return this.playing ? undefined : this.lessons.find((lesson) => lesson.now(this));
   }
 
   /** State of the page texts. */
   hud(): Hud {
     const { hero } = this;
     let hint = '';
+    let turn = 0;
     let nearest = Infinity;
     for (const { walker, burst } of this.rivals) {
       const [dx, dz] = [walker.at.x - hero.x, walker.at.z - hero.z];
       const distance = Math.hypot(dx, dz);
       if (burst || distance >= nearest) continue;
       nearest = distance;
-      const way = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8];
-      hint = `Pawn ${Math.round(distance / 5) * 5} m ${way}`;
+      turn = Math.round((this.yaw - Math.atan2(dx, dz)) / (Math.PI / 8)) & 15;
+      hint = `Pawn ${Math.round(distance / 5) * 5} m`;
     }
+    const lesson = this.lesson();
     const near = this.near();
     return {
       captured: this.rivals.filter((r) => r.burst > 0).length,
-      near: near instanceof Ride ? near.kind : near, riding: this.ride?.kind ?? null, hint,
+      near: near instanceof Ride ? near.kind : near, riding: this.ride?.kind ?? null, hint, turn,
+      lesson: lesson ? (FINGERS ? lesson.touch : lesson.keys) : '',
       ready: this.city.ready, players: this.link.live ? this.link.guests.count + 1 : 0,
       chess: this.playing ? this.match.status : null,
     };
@@ -170,7 +212,20 @@ export class Game {
   /** Swings the sword on foot, or jumps on a ride. */
   strikeOrHop(): void {
     if (this.ride) this.hop = true;
-    else if (!this.swing && !this.playing) this.swing = 0.001;
+    else if (this.swing) this.again = true;
+    else if (!this.playing) this.draw();
+  }
+
+  /** Starts a blow of the sword. */
+  private draw(): void {
+    this.swing = 0.001;
+    this.feel.swing();
+  }
+
+  /** Knocks a pawn apart. */
+  private capture(rival: Rival): void {
+    rival.burst = 0.001;
+    this.feel.hit(rival.walker.at);
   }
 
   /** Places the camera behind the player, over the chessboard, or far away with a long lens for the isometric view. */
@@ -209,6 +264,9 @@ export class Game {
     camera.up.set(0, 1, 0);
     camera.lookAt(eye);
     if (ride && !iso) camera.rotateZ(-ride.lean * 0.12 * (1 - t));
+    const jolt = this.feel.shake ** 2 * 0.03;
+    camera.rotateX(jolt * Math.sin(time * 71));
+    camera.rotateZ(jolt * Math.sin(time * 53));
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     if (iso && t === 1) this.yaw = ISO.yaw;
@@ -325,6 +383,7 @@ export class Game {
   private leaveRide(): void {
     const ride = this.ride!;
     if (ride.air) return;
+    this.feel.sound.engine(null);
     ride.speed = 0;
     ride.lean = 0;
     ride.nose = 0;
@@ -339,7 +398,12 @@ export class Game {
   private drive(ride: Ride, dt: number): void {
     const [steer, gas] = this.wish();
     const boost = this.held.has('ShiftLeft') || this.held.has('ShiftRight') || this.stick.y > 0.95;
+    const hoofs = Math.floor(ride.travelled / 1.3);
     ride.step({ gas, steer, hop: this.hop, boost: boost && (ride.kind === 'horse' || !this.stick.y) }, dt, (p) => this.collide(p, 0.8, ride.air === 0));
+    if (ride.leapt) this.feel.hop();
+    if (ride.impact > 2) this.feel.land(ride.impact);
+    if (ride.kind === 'bike') this.feel.sound.engine(Math.abs(ride.speed));
+    else if (ride.air === 0 && Math.floor(ride.travelled / 1.3) !== hoofs) this.feel.tread(true);
     const wet = codeAt(toTile(ride.at.x), toTile(ride.at.z)) === '~';
     if (wet && ride.air === 0) {
       // The ride fell into the water: it returns to the last dry place.
@@ -392,7 +456,10 @@ export class Game {
       hero.z += way.y * speed * dt;
       this.collide(hero, 0.55, true);
       this.heading = turnTo(this.heading, Math.atan2(way.x, way.y), dt * 12);
+      const steps = Math.floor(this.stride / Math.PI);
       this.stride += speed * dt * 1.5;
+      this.walked += speed * dt;
+      if (Math.floor(this.stride / Math.PI) !== steps) this.feel.tread(false);
     } else {
       this.stride = 0;
     }
@@ -436,7 +503,7 @@ export class Game {
     if (this.ride && Math.abs(this.ride.speed) > 4) {
       // A fast ride needs no sword.
       const hit = this.rivals.filter((rival) => inReach(rival, 1.9) && this.hero.y < 1.8);
-      for (const rival of hit) rival.burst = 0.001;
+      for (const rival of hit) this.capture(rival);
       if (hit.length) return;
     }
     if (!this.swing) {
@@ -444,16 +511,20 @@ export class Game {
       const foe = this.rivals.find((rival) => inReach(rival, REACH - 0.6));
       if (!foe) return;
       if (!this.ride) this.heading = Math.atan2(foe.walker.at.x - this.hero.x, foe.walker.at.z - this.hero.z);
-      this.swing = 0.001;
+      this.draw();
     }
     const before = this.swing;
     this.swing += dt / 0.38;
     if (before < 0.55 && this.swing >= 0.55) {
       for (const rival of this.rivals) {
-        if (inReach(rival, REACH)) rival.burst = 0.001;
+        if (inReach(rival, REACH)) this.capture(rival);
       }
     }
-    if (this.swing >= 1) this.swing = 0;
+    if (this.swing < 1) return;
+    this.swing = 0;
+    // A blow that the player ordered too early comes now.
+    if (this.again) this.draw();
+    this.again = false;
   }
 
   /** Moves the camera to the view of the old chess programs: high over the white side. */

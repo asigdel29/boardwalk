@@ -31,6 +31,7 @@ Use `npm test` to do all tests. Use `npm run build` to make the production files
 | Drag, wheel | Drag | Look around, zoom |
 | Click | Tap | Go there, attack a pawn, or ride |
 | I, P | Menu | Isometric view, large pixels |
+| M | Help | Sound on or off |
 
 Add `?at=x,y,angle` to the address to start at a different place. The units are tiles and degrees.
 
@@ -51,7 +52,8 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 | `src/surface.ts`, `src/ink.ts` | Surface patterns, and the 1-bit picture with outlines and sky |
 | `src/signs.ts`, `src/texts.ts` | Letters for signs, and their texts |
 | `src/figures.ts`, `src/actors.ts`, `src/mounts.ts` | Chess pieces, traffic, horses and bikes |
-| `src/game.ts`, `src/ride.ts` | Player, camera, sword and rides |
+| `src/game.ts`, `src/ride.ts` | Player, camera, sword, rides and lessons |
+| `src/feel.ts`, `src/sound.ts` | Sound, vibration, shake and the star of a hit |
 | `src/chess.ts`, `src/match.ts` | Rules and opponent, and the figures on the giant board |
 | `src/net.ts`, `server/` | Other players, and the relay that connects them |
 | `src/report.ts`, `api/error.ts` | Error log |
@@ -95,6 +97,7 @@ In the PostHog project, switch on the recording of visits, and switch on the set
 - The site has one cookie with the name `visitor`. It does not exist before an answer. It stays for half a year, and the player can change the answer in Help.
 - After a yes, the cookie has a random number. PostHog gets this number, so that it can connect the visits of one person. A later version of the site can use it to remember its visitors.
 - After a no, the cookie has only the word `no`.
+- The browser keeps the choice of the player about sound. The site does not send this choice.
 - A browser with Global Privacy Control gives a no at each visit, without a question.
 - The error log has no data about the visitor, so it also works without a yes. The server of the site sends a copy to PostHog if `VITE_POSTHOG_KEY` is there.
 
