@@ -18,7 +18,7 @@
 - **A relay without game rules.** The relay copies states and knows nothing about the city. Its instances do not know each other, so the host can start and stop them at any time.
 - **The relay is a function of the site.** It needs no other server, no certificate and no address of its own. The price is a connection over TCP: one lost packet delays the packets behind it.
 - **The clock numbers the snapshots.** All instances count the same 50 ms beats. A page can thus go from one instance to another and knows which snapshot is newer.
-- **A new connection replaces the old one before its end.** The page keeps the old connection until the new one gives a snapshot. The relay knows the page by its random number and gives it the same slot.
+- **A new connection replaces the old one before its end.** The page keeps the old connection until the new one gives a snapshot. An instance knows the page by its random number and gives it the same slot. On a different instance, the player comes into a different world.
 - **Late drawing of other players.** The page shows them 110 ms late, between two known states. The fastest packets set the clock, so a slow packet does not make a player jump. If a state is missing, the page estimates the position for a maximum of 250 ms.
 - **A hit has weight.** The world stops for 80 ms, a star turns ink to paper, and the picture shakes. The star shows at most two times a second. With the setting for less motion, the page shows no star and no shake.
 - **The game forgives small errors.** A jump works up to 120 ms after the edge of a ramp, and up to 150 ms before a landing. A second blow of the sword waits for the end of the first.

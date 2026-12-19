@@ -11,8 +11,11 @@ await once(relay, 'listening');
 const host = `127.0.0.1:${(relay.address() as AddressInfo).port}`;
 const open = new Set<WebSocket>();
 
+/** Random number of a page. */
+const number = (): string => crypto.randomUUID().replaceAll('-', '');
+
 /** Connects a guest. */
-function call({ name = crypto.randomUUID() as string, origin = `http://${host}`, address = '203.0.113.7' } = {}): WebSocket {
+function call({ name = number(), origin = `http://${host}`, address = '203.0.113.7' } = {}): WebSocket {
   const socket = new WebSocket(`ws://${host}/api/world?guest=${name}`, { origin, headers: { 'x-real-ip': address } });
   open.add(socket);
   return socket;
@@ -71,7 +74,7 @@ test('snapshots have numbers that follow each other, and a lonely guest gets one
 });
 
 test('a new connection of the same page keeps the slot and the stance', async () => {
-  const name = crypto.randomUUID();
+  const name = number();
   const [watcher, old] = [call(), call({ name })];
   const [[slot]] = await Promise.all([snapshot(old), snapshot(watcher)]);
   old.send(stance(5));
@@ -86,19 +89,34 @@ test('a new connection of the same page keeps the slot and the stance', async ()
   await snapshot(watcher, (next) => next[3] === 6);
 });
 
+test('one page cannot hold many connections, and many calls do not cause many snapshots', async () => {
+  const watcher = call();
+  await snapshot(watcher);
+  let snapshots = 0;
+  watcher.on('message', () => snapshots++);
+  const name = number();
+  const pile = Array.from({ length: 50 }, () => call({ name }));
+  await Promise.all(pile.map((socket) => once(socket, 'open')));
+  assert.ok(snapshots < 25, String(snapshots));
+  const left = (): number => pile.filter((socket) => socket.readyState === WebSocket.OPEN).length;
+  while (left() > 1) await once(watcher, 'message');
+  await snapshot(watcher);
+  assert.equal(left(), 1, 'the newest connection stays');
+});
+
 test('other sites, calls without a name and too many guests from one address stay out', async () => {
   assert.equal(await refused(call({ origin: 'https://evil.example' })), 403);
   assert.equal(await refused(call({ origin: 'null' })), 403);
   assert.equal(await refused(call({ name: 'me' })), 403);
   assert.equal((await fetch(`http://${host}/api/world`)).status, 426);
-  for (const address of ['2001:db8:1:2:', '203.0.113.7']) {
+  for (const address of ['2001:db8::', '203.0.113.7']) {
     // The guests with the long address come from one home.
-    const own = (i: number): string => address.endsWith(':') ? `${address}:${i}` : address;
+    const own = (i: number): string => address.endsWith(':') ? `${address}${i}` : address;
     await Promise.all(Array.from({ length: 20 }, (_, i) => snapshot(call({ address: own(i) }))));
     assert.equal(await refused(call({ address: own(20) })), 503);
   }
   assert.equal(await refused(call({ address: '203.0.113.9' })), 503, 'the world is full');
-  const here = /[0-9a-f-]{36}$/.exec([...open].find((socket) => socket.readyState === WebSocket.OPEN)!.url)![0];
+  const here = /[0-9a-f]{32}$/.exec([...open].find((socket) => socket.readyState === WebSocket.OPEN)!.url)![0];
   await snapshot(call({ name: here }));
 });
 
