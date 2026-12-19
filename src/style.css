@@ -75,6 +75,13 @@ button:focus-visible, [data-hand='pad'] :focus { outline: 2px dashed #000; outli
 .alert dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0 8px 18px; }
 .alert dd { margin: 0; }
 .alert label { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 32px; margin: 0 8px 8px; accent-color: #000; }
+/* The map fills the height of a small window. */
+.map { width: fit-content; padding: 14px; }
+.map canvas { width: min(500px, calc(100vw - 64px), calc(100dvh - 240px)); margin: 0 auto 10px; border: 2px solid #000; }
+.map p { max-width: 480px; margin: 0 4px 10px; font-size: 16px; }
+.photo { inset: auto 12px 12px auto; width: min(340px, calc(100vw - 24px)); padding: 16px 12px 10px; }
+.photo > div { display: flex; align-items: center; justify-content: space-between; }
+.alert.photo .plain { margin-bottom: 6px; }
 /* At the side, so that the player sees the city change. */
 .options { width: min(400px, calc(100vw - 16px)); max-height: calc(100dvh - 48px); margin: 8px 8px auto auto; overflow-y: auto; }
 .alert .tick { justify-content: start; }
@@ -196,6 +203,8 @@ kbd { font: inherit; padding-left: 8px; }
   /* A phone has no room for the title, the clock and the number of players. */
   .menu strong, .menu .clock, .menu .players { display: none; }
   .menu button { padding: 0 9px; }
+  /* The stick needs the lower edge. */
+  .photo { inset: 12px 12px auto auto; }
   .alert dl { display: none; }
   /* The button to leave the board is below. */
   .status { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 56px); }

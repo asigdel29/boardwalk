@@ -114,9 +114,9 @@ export class Guests {
   private start = 0;
   private readonly shown = new Map<number, Guest>();
 
-  /** Number of guests in the last picture. */
-  get count(): number {
-    return this.shown.size;
+  /** Guests in the last picture. */
+  get seen(): Guest[] {
+    return [...this.shown.values()];
   }
 
   /** Takes a packet that arrived at a time in milliseconds; late and broken packets change nothing. */
@@ -162,7 +162,7 @@ export class Guests {
       const blow = was.blow || now.swing ? was.blow + dt / 0.42 : 0;
       this.shown.set(id, { ...now, id, speed, travelled: was.travelled + (step < JUMP ? step : 0), blow: blow >= 1 ? 0 : blow });
     }
-    return [...this.shown.values()];
+    return this.seen;
   }
 }
 
@@ -194,7 +194,7 @@ export class Link {
    */
   send(stance: () => Stance): void {
     const now = performance.now();
-    if (now - this.sent < (this.guests.count ? BEAT : REST) - 4) return;
+    if (now - this.sent < (this.guests.seen.length ? BEAT : REST) - 4) return;
     this.sent = now;
     const packet = encode(stance());
     if (packet.some((byte, i) => byte !== this.packet[i])) this.moved = now;

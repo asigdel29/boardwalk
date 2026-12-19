@@ -1,0 +1,55 @@
+// The dialog with the map of the city. A tap on the map sends the player to that place.
+import { useEffect, useRef } from 'react';
+import { COLS, DEPTH, TILE } from './city';
+import { Dialog } from './Dialogs';
+import { RIVALS } from './game';
+import type { Game } from './game';
+import { PIECES, squareOf } from './pieces';
+import { PLAN, drawMark, drawPlan } from './plan';
+import type { Mark } from './plan';
+
+/** Milliseconds between two drawings of the marks. */
+const BEAT = 200;
+
+/** Everything that has a mark, the player last. */
+function marks(game: Game): Mark[] {
+  return [
+    ...PIECES.map((at, i): Mark => ({ kind: game.pieces.found.has(i) ? 'found' : 'lost', at })),
+    ...game.rides.map(({ at }): Mark => ({ kind: 'ride', at })),
+    ...game.rivals.filter(({ burst }) => !burst).map(({ walker }): Mark => ({ kind: 'pawn', at: walker.at })),
+    ...game.link.guests.seen.map((at): Mark => ({ kind: 'guest', at })),
+    { kind: 'you', at: game.hero, heading: game.heading },
+  ];
+}
+
+export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const plan = drawPlan();
+    const pen = canvas.current!.getContext('2d')!;
+    const draw = (): void => {
+      pen.drawImage(plan, 0, 0);
+      for (const mark of marks(game)) drawMark(pen, mark);
+    };
+    draw();
+    const timer = setInterval(draw, BEAT);
+    return () => clearInterval(timer);
+  }, [game]);
+  const left = game.rivals.filter(({ burst }) => !burst).length;
+  return (
+    <Dialog kind="map" title={`You are on ${squareOf(game.hero)}`} done="Done" onDone={onDone}>
+      <canvas
+        ref={canvas} {...PLAN} role="img" aria-label="Map of the city"
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          game.goTo({ x: ((e.clientX - box.left) / box.width) * COLS * TILE, z: ((e.clientY - box.top) / box.height) * DEPTH * TILE });
+          onDone();
+        }}
+      />
+      <p>
+        {game.pieces.found.size} of {PIECES.length} lost pieces of White found. {left} of {RIVALS} black pawns left.
+        A diamond is a horse or a bike. Tap the map to walk there.
+      </p>
+    </Dialog>
+  );
+}
