@@ -45,6 +45,7 @@ Other players are in the same city. Nobody needs an account. The game also works
 - Stop the city in the photo mode, move a free camera, and save a postcard.
 - Change to the isometric view of the full city.
 - Hear each thing from its place: cars, the train, steps, birds, crickets and thunder. Four old pieces of music play quietly, one for each moment.
+- Read the page in English, Spanish, French, German or Portuguese. The signs in the city stay in English.
 - Play with a mouse and keys, with fingers on a phone, or with a controller. You can change each key.
 
 ## Architecture
@@ -141,7 +142,7 @@ flowchart LR
 | F | Menu "View" | Left bumper | Photo mode |
 | C | Menu "View" | Back | Map |
 | M, N | Options | Start | Sound on or off, music on or off |
-| | Options | Start | Set the hour and the weather |
+| | Options | Start | Set the hour, the weather and the language |
 
 On the chessboard, the movement keys or the direction buttons move a frame from square to square. Space or A chooses the square under the frame.
 
@@ -168,7 +169,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 
 | Command | Content |
 | --- | --- |
-| `npm test` | Map, sky, keys, controller, lost pieces, music, places of sounds, rides, chess, paper, network, relay and site functions. |
+| `npm test` | Map, sky, keys, controller, lost pieces, music, places of sounds, languages, rides, chess, paper, network, relay and site functions. |
 | `npm run build` | Types of all files, and the production files. |
 | `sh scripts/gate.sh` | All tests, the size limit, the code quality numbers and the factory declaration. |
 | `sh scripts/gate.sh origin/main` | The same, and the comparison with the base. CI does the same for each pull request. |
@@ -195,7 +196,7 @@ untitled-game/
 - After a yes, the cookie has a random number. PostHog gets this number, so that it can connect the visits of one person. A later version of the site can use it to remember its visitors.
 - After a no, the cookie has only the word `no`.
 - The relay knows a page by a random number, which the page forgets when it closes. The relay uses the address of a visitor only to count the guests from one address, and keeps it only during the connection.
-- The browser keeps the choices about sound and music, the changed keys and the lost pieces that the player has found. The site does not send them.
+- The browser keeps the choices about sound, music and language, the changed keys and the lost pieces that the player has found. The site does not send them.
 - A browser with Global Privacy Control gives a no at each visit, without a question.
 - The error log has no data about the visitor, so it also works without a yes. The server of the site sends a copy to PostHog if `VITE_POSTHOG_KEY` is there.
 

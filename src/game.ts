@@ -17,6 +17,7 @@ import { Photo } from './photo';
 import { PIECES, Pieces } from './pieces';
 import { Ride } from './ride';
 import { Sky } from './sky';
+import { say } from './words';
 
 /** Number of black pawns to capture. */
 export const RIVALS = 8;
@@ -59,21 +60,24 @@ const PATIENCE = 20;
 /** Short lessons, one at a time, each at the moment when it helps: the text, when it helps, and when it is learned. */
 const LESSONS: { text: (g: Game) => Record<Hand, string>; now: (g: Game) => boolean; learned: (g: Game) => boolean }[] = [
   {
-    text: ({ keys }) => ({ keys: `Walk with ${keys.walk}, or click a square`, touch: 'Walk with the stick, or tap a square', pad: 'Walk with the left stick' }),
+    text: ({ keys }) => ({ keys: say('Walk with {0}, or click a square', keys.walk), touch: say('Walk with the stick, or tap a square'), pad: say('Walk with the left stick') }),
     now: () => true, learned: (g) => g.walked > 4 || g.ride !== null,
   },
   {
-    text: () => ({ keys: 'Drag to look around', touch: 'Drag to look around', pad: 'Look around with the right stick' }),
+    text: () => ({ keys: say('Drag to look around'), touch: say('Drag to look around'), pad: say('Look around with the right stick') }),
     now: (g) => g.ride === null, learned: (g) => g.lastDrag > 0,
   },
   {
-    text: () => ({ keys: 'The arrow leads to a black pawn', touch: 'The arrow leads to a black pawn', pad: 'The arrow leads to a black pawn' }),
+    text: () => {
+      const arrow = say('The arrow leads to a black pawn');
+      return { keys: arrow, touch: arrow, pad: arrow };
+    },
     now: (g) => g.ride === null, learned: (g) => g.rivals.some((r) => r.burst > 0),
   },
   {
     text: ({ keys, feel }) => {
-      const jump = (button: string): string => `Ride at a ramp, and press ${button} at its edge`;
-      return { keys: jump(keys.name('strike')), touch: 'Ride at a ramp, and tap Jump at its edge', pad: jump(feel.pad.name(PAD.south)) };
+      const jump = (button: string): string => say('Ride at a ramp, and press {0} at its edge', button);
+      return { keys: jump(keys.name('strike')), touch: say('Ride at a ramp, and tap Jump at its edge'), pad: jump(feel.pad.name(PAD.south)) };
     },
     now: (g) => g.ride !== null, learned: (g) => (g.ride?.air ?? 0) > 0.8,
   },
@@ -228,7 +232,7 @@ export class Game {
     if (!this.pieces.take(this.hero)) return;
     const { size } = this.pieces.found;
     const last = size === PIECES.length;
-    this.tell(last ? 'White has all its pieces again!' : `Lost piece ${size} of ${PIECES.length}`);
+    this.tell(last ? say('White has all its pieces again!') : say('Lost piece {0} of {1}', size, PIECES.length));
     this.feel.find(last);
   }
 
@@ -288,7 +292,7 @@ export class Game {
       const distance = apart(walker.at, hero);
       if (burst || distance >= nearest.distance) continue;
       const turn = Math.round((yaw - Math.atan2(walker.at.x - hero.x, walker.at.z - hero.z)) / (Math.PI / 8)) & 15;
-      nearest = { hint: `Pawn ${Math.round(distance / 5) * 5} m`, turn, distance };
+      nearest = { hint: say('Pawn {0} m', Math.round(distance / 5) * 5), turn, distance };
     }
     return { hint: nearest.hint, turn: nearest.turn };
   }

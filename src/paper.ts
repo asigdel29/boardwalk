@@ -3,6 +3,7 @@
 import { HORSE } from './horse';
 import { Sheet } from './sheet';
 import { typeface } from './typeface';
+import { say } from './words';
 
 /** Size of a paper cell in CSS pixels, for a window of any size about this many cells wide. */
 const CELLS = 34;
@@ -85,10 +86,10 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
   pen.fill();
   pen.fillStyle = '#000';
 
-  write('A CITY ON A CHESSBOARD', foot + 44, narrow ? 16 : 32);
+  write(say('A CITY ON A CHESSBOARD'), foot + 44, narrow ? 16 : 32);
   const lines = matchMedia('(pointer: coarse)').matches
-    ? [['Stick', 'walk or steer'], ['Drag', 'look around'], ['Tap', 'go there, attack, ride'], ['Jump', 'fly off a ramp']]
-    : [['W A S D', 'walk or steer'], ['Shift', 'run, gallop, wheelie'], ['Space', 'sword, or jump on a ride'], ['E', 'ride, get off, play chess']];
+    ? [[say('Stick'), say('walk or steer')], [say('Drag'), say('look around')], [say('Tap'), say('go there, attack, ride')], [say('Jump'), say('fly off a ramp')]]
+    : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess')]];
   lines.forEach(([key, text], i) => {
     write(key, foot + 82 + i * 22, 16, middle - 28, 'right');
     write(text, foot + 82 + i * 22, 16, middle - 8, 'left');
@@ -101,7 +102,7 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
     pen.strokeRect(x + 1, bar + 1, 12, 12);
     if (i < Math.floor(ready * squares)) pen.fillRect(x, bar, 14, 14);
   }
-  write(ready === 1 ? 'TEAR THE PAGE' : 'SETTING UP THE BOARD', bar + 40, ready === 1 ? 32 : 16);
+  write(say(ready === 1 ? 'TEAR THE PAGE' : 'SETTING UP THE BOARD'), bar + 40, ready === 1 ? 32 : 16);
 }
 
 /** The sheet with its WebGL picture; a small program of its own, because the city is still loading behind it. */
@@ -203,7 +204,7 @@ export class Paper {
     this.opened = new Promise((done) => { this.finish = done; });
     this.box.className = 'paper';
     this.box.role = 'dialog';
-    this.box.ariaLabel = 'Untitled, a city on a chessboard';
+    this.box.ariaLabel = say('Untitled, a city on a chessboard');
     this.button.type = 'button';
     this.button.onclick = () => { if (this.part === 1) this.open(); };
     this.box.append(this.button);
@@ -223,13 +224,13 @@ export class Paper {
     const news = squares !== Math.floor(this.part * 16);
     this.part = part;
     this.button.ariaDisabled = String(part < 1);
-    this.button.textContent = part < 1 ? `${Math.floor(part * 100)}%` : 'Open';
+    this.button.textContent = part < 1 ? `${Math.floor(part * 100)}%` : say('Open');
     if (news) this.view?.print(part);
   }
 
   /** Tells that the city cannot come, with a button for the next try. */
   fail(): void {
-    this.button.textContent = 'The city did not load. Try again';
+    this.button.textContent = say('The city did not load. Try again');
     this.button.ariaDisabled = 'false';
     this.button.onclick = () => location.reload();
   }

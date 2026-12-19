@@ -1,5 +1,6 @@
 // The keys of the game: the action of each key, and the changes that the player makes. It has no graphics, so a test can drive it.
 import { recall, remember } from './store.ts';
+import { say } from './words.ts';
 
 /** First key of each action, by its place on the keyboard. */
 const FIRST = {
@@ -65,6 +66,7 @@ export class Keys {
   /** Name of the key of an action. */
   name(action: Action): string {
     const code = this.codes[action];
+    if (code === 'Space') return say('Space');
     return this.letters.get(code) ?? code.replace(/^(Key|Digit)|(?<=Shift)Left$/, '');
   }
 

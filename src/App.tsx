@@ -26,6 +26,8 @@ import { drawSigns } from './signs';
 import { SkyChoice } from './SkyChoice';
 import { answer, asks, lastAnswer, noted } from './visitor';
 import type { Answer } from './visitor';
+import { LANGUAGES, choose, first, say } from './words';
+import type { Language } from './words';
 
 /** Rows of the picture with big pixels. */
 const CHUNKY = 450;
@@ -34,7 +36,7 @@ const CHUNKY = 450;
 type Open = Page | 'keys' | 'map' | null;
 
 /** Names of the things in reach, as the button shows them. */
-const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess' };
+const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess' } as const;
 
 // The sign texture is drawn once, so the typeface must be there first.
 await drawSigns();
@@ -82,7 +84,7 @@ function Stick() {
 /** Takes a picture of the city and gives it to the player. */
 async function shoot(framed: boolean): Promise<void> {
   game.feel.click();
-  const place = `Greetings from ${squareOf(game.hero)}`;
+  const place = say('Greetings from {0}', squareOf(game.hero));
   const { clock } = game.hud();
   await hand(postcard(picture.snap(), framed ? [place, clock] : null), `untitled-${squareOf(game.hero)}-${clock.replace(':', '-')}.png`);
 }
@@ -95,36 +97,36 @@ function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: 
   if (open === 'help') return <Help game={game} hand={hud.hand} onDone={close} />;
   if (open === 'options') {
     return (
-      <Dialog kind="options" title="Options" done="Done" onDone={close}>
+      <Dialog kind="options" title={say('Options')} done={say('Done')} onDone={close}>
         <SkyChoice sky={game.sky} />
         {options}
-        {hud.hand !== 'touch' && <button type="button" className="plain" onClick={() => onOpen('keys')}>Keys...</button>}
+        {hud.hand !== 'touch' && <button type="button" className="plain" onClick={() => onOpen('keys')}>{say('Keys...')}</button>}
       </Dialog>
     );
   }
   if (hud.captured < RIVALS) return null;
   return (
-    <Dialog title="Board cleared" done="Play again" onDone={() => game.restart()}>
-      <p>You took all {RIVALS} black pawns.</p>
+    <Dialog title={say('Board cleared')} done={say('Play again')} onDone={() => game.restart()}>
+      <p>{say('You took all {0} black pawns.', RIVALS)}</p>
     </Dialog>
   );
 }
 
 /** Controls over the picture: the stick, the two buttons, and the line about the game of chess. */
 function Controls({ hud: { chess, near, riding, useKey } }: { hud: Hud }) {
-  const onFoot = near && USE[near];
-  const use = chess !== null ? 'Leave board' : riding ? 'Get off' : onFoot;
+  const onFoot = near && say(USE[near]);
+  const use = chess !== null ? say('Leave board') : riding ? say('Get off') : onFoot;
   return (
     <>
       {chess === null ? <Stick /> : (
         <p className="status" role="status">
           {chess}
-          <button type="button" onClick={() => game.match.reset()}>New game</button>
+          <button type="button" onClick={() => game.match.reset()}>{say('New game')}</button>
         </p>
       )}
       <div className="pad">
         {use && <button type="button" onClick={() => game.use()}>{use} <kbd>{useKey}</kbd></button>}
-        {chess === null && <button type="button" className="touch" onPointerDown={() => game.strikeOrHop()}>{riding ? 'Jump' : 'Sword'}</button>}
+        {chess === null && <button type="button" className="touch" onPointerDown={() => game.strikeOrHop()}>{say(riding ? 'Jump' : 'Sword')}</button>}
       </div>
     </>
   );
@@ -139,7 +141,7 @@ function Notice({ given, hud, onAnswer }: { given: Answer; hud: Hud; onAnswer: (
 /** Switch of the player for cookies. It is off before the first answer. */
 function Cookies({ given, onAnswer }: { given: Answer; onAnswer: (given: 'yes' | 'no') => void }) {
   if (!asks) return null;
-  return <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => onAnswer(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>;
+  return <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => onAnswer(e.target.checked ? 'yes' : 'no')} /> {say('Cookies and recording')}</label>;
 }
 
 function App({ paper }: { paper: Paper }) {
@@ -152,6 +154,7 @@ function App({ paper }: { paper: Paper }) {
   const [sound, setSound] = useState(game.feel.sound.on);
   const [music, setMusic] = useState(game.feel.music.on);
   const [given, setGiven] = useState(lastAnswer);
+  const [language, setLanguage] = useState(first);
   const [framed, setFramed] = useState(true);
   const stage = useRef<HTMLElement>(null);
   useWindowHeight();
@@ -213,7 +216,7 @@ function App({ paper }: { paper: Paper }) {
     },
     shot: () => void shoot(framed).catch((e: unknown) => {
       report(e);
-      game.tell('The picture was not saved');
+      game.tell(say('The picture was not saved'));
     }),
   };
   // In the photo mode, the page does only what belongs to a picture.
@@ -221,15 +224,24 @@ function App({ paper }: { paper: Paper }) {
     if (!hud.photo || ['photo', 'shot', 'pixels', 'sound', 'music'].includes(order)) orders[order]?.();
   };
   const commands = [
-    { name: 'Isometric', key: game.keys.name('iso'), on: iso, run: orders.iso! },
-    { name: 'Big pixels', key: game.keys.name('pixels'), on: !fine, run: orders.pixels! },
-    { name: 'Photo mode', key: game.keys.name('photo'), on: hud.photo, run: orders.photo! },
-    { name: 'Map', key: game.keys.name('map'), on: open === 'map', run: orders.map! },
+    { name: say('Isometric view'), key: game.keys.name('iso'), on: iso, run: orders.iso! },
+    { name: say('Big pixels'), key: game.keys.name('pixels'), on: !fine, run: orders.pixels! },
+    { name: say('Photo mode'), key: game.keys.name('photo'), on: hud.photo, run: orders.photo! },
+    { name: say('Map'), key: game.keys.name('map'), on: open === 'map', run: orders.map! },
   ];
   const options = (
     <>
-      <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> Sound</label>
-      <label className="tick"><input type="checkbox" checked={music} disabled={!sound} onChange={(e) => play(e.target.checked)} /> Music</label>
+      <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> {say('Sound')}</label>
+      <label className="tick"><input type="checkbox" checked={music} disabled={!sound} onChange={(e) => play(e.target.checked)} /> {say('Music')}</label>
+      <label>
+        {say('Language')}
+        <select value={language} onChange={(e) => {
+          const next = e.target.value as Language;
+          choose(next).then(() => setLanguage(next)).catch(report);
+        }}>
+          {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+        </select>
+      </label>
       <Cookies given={given} onAnswer={decide} />
     </>
   );
@@ -242,8 +254,8 @@ function App({ paper }: { paper: Paper }) {
         : <Controls hud={hud} />}
       {!shut && <Notice given={given} hud={hud} onAnswer={decide} />}
       {broken ? (
-        <Dialog title="The picture stopped" done="Try again" onDone={() => location.reload()}>
-          <p>The graphics processor of this device is not available to the page.</p>
+        <Dialog title={say('The picture stopped')} done={say('Try again')} onDone={() => location.reload()}>
+          <p>{say('The graphics processor of this device is not available to the page.')}</p>
         </Dialog>
       ) : <Pages open={open} hud={hud} options={options} onOpen={setOpen} />}
     </>

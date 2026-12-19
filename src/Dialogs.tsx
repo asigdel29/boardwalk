@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import type { Game, Hud } from './game';
 import type { Action } from './keys';
 import { PAD } from './pad';
+import { say } from './words';
+import type { Text } from './words/text';
 
 /** Window with a title, a content, and one button that closes it. The options stand at the side, and the map is large. */
 export function Dialog({ title, done, onDone, kind = '', children }: { title: string; done: string; onDone: () => void; kind?: 'options' | 'map' | ''; children: ReactNode }) {
@@ -18,26 +20,26 @@ export function Dialog({ title, done, onDone, kind = '', children }: { title: st
 }
 
 /** What the keys or the buttons do, as pairs of a name and an action. */
-function guide({ keys, feel: { pad } }: Game, hand: Hud['hand']): [string, string][] {
+function guide({ keys, feel: { pad } }: Game, hand: Hud['hand']): [string, Text][] {
   const name = (action: Action): string => keys.name(action);
   const [walk, run, strike, use, more] = hand === 'pad'
-    ? ['Left stick', 'Press it', pad.name(PAD.south), pad.name(PAD.west), pad.name(PAD.north)]
+    ? [say('Left stick'), say('Press it'), pad.name(PAD.south), pad.name(PAD.west), pad.name(PAD.north)]
     : [keys.walk, name('run'), name('strike'), name('use'), (['photo', 'map', 'iso', 'pixels', 'sound', 'music'] as const).map(name).join(', ')];
   return [
     [walk, 'walk or steer'], [run, 'run, gallop, wheelie'], [strike, 'sword, or jump on a ride'], [use, 'ride, get off, play chess'],
     [more, hand === 'pad' ? 'isometric view' : 'photo, map, isometric view, big pixels, sound, music'],
-    ...(hand === 'pad' ? [['Left trigger, right trigger', 'brake, gas'], ['Back', 'map'], ['Left bumper', 'photo']] as [string, string][] : []),
+    ...(hand === 'pad' ? [[say('Left trigger, right trigger'), 'brake, gas'], [say('Back'), 'map'], [say('Left bumper'), 'photo']] as [string, Text][] : []),
   ];
 }
 
 /** How to play. */
 export function Help({ game, hand, onDone }: { game: Game; hand: Hud['hand']; onDone: () => void }) {
   return (
-    <Dialog title="White to move" done="Play" onDone={onDone}>
-      <p>Tap a square to walk there. Tap a black pawn to attack it, or a horse or a bike to ride it. Drag to look around.</p>
+    <Dialog title={say('White to move')} done={say('Play')} onDone={onDone}>
+      <p>{say('Tap a square to walk there. Tap a black pawn to attack it, or a horse or a bike to ride it. Drag to look around.')}</p>
       {hand !== 'touch' && (
         <dl>
-          {guide(game, hand).map(([name, action]) => <Fragment key={action}><dt>{name}</dt><dd>{action}</dd></Fragment>)}
+          {guide(game, hand).map(([name, action]) => <Fragment key={action}><dt>{name}</dt><dd>{say(action)}</dd></Fragment>)}
         </dl>
       )}
     </Dialog>
@@ -47,17 +49,14 @@ export function Help({ game, hand, onDone }: { game: Game; hand: Hud['hand']; on
 /** Question about cookies. Both answers are equally easy to give. */
 export function Question({ onAnswer }: { onAnswer: (given: 'yes' | 'no') => void }) {
   return (
-    <section className="question" aria-label="Cookies">
-      <p>May this city remember you with a cookie and record your visit?</p>
+    <section className="question" aria-label={say('Cookies')}>
+      <p>{say('May this city remember you with a cookie and record your visit?')}</p>
       <details>
-        <summary>Details</summary>
-        <p>
-          A yes sets a cookie with a random number for half a year. PostHog then gets this number, your clicks, your moves in the game and a small film of the picture.
-          With a no, the cookie has only the no. The site then counts visits, loading times and errors, but not who you are. You can change your answer in Options.
-        </p>
+        <summary>{say('Details')}</summary>
+        <p>{say('A yes sets a cookie with a random number for half a year. PostHog then gets this number, your clicks, your moves in the game and a small film of the picture. With a no, the cookie has only the no. The site then counts visits, loading times and errors, but not who you are. You can change your answer in Options.')}</p>
       </details>
-      <button type="button" onClick={() => onAnswer('no')}>No</button>
-      <button type="button" onClick={() => onAnswer('yes')}>Yes</button>
+      <button type="button" onClick={() => onAnswer('no')}>{say('No')}</button>
+      <button type="button" onClick={() => onAnswer('yes')}>{say('Yes')}</button>
     </section>
   );
 }

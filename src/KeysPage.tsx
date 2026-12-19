@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react';
 import { Dialog } from './Dialogs';
 import { ACTIONS } from './keys';
 import type { Action, Keys } from './keys';
+import { say } from './words';
+import type { Text } from './words/text';
 
 /** Names of the actions. */
-const NAMES: Record<Action, string> = {
+const NAMES: Record<Action, Text> = {
   forward: 'Walk forward', back: 'Walk back', left: 'Walk left', right: 'Walk right', run: 'Run, gallop, wheelie', strike: 'Sword, or jump',
   use: 'Ride, get off, chess', iso: 'Isometric view', pixels: 'Big pixels', photo: 'Photo mode', map: 'Map', sound: 'Sound', music: 'Music',
 };
@@ -33,19 +35,19 @@ export function KeysPage({ keys, onDone }: { keys: Keys; onDone: () => void }) {
     setRefused(false);
   };
   return (
-    <Dialog title="Keys" done="Done" onDone={onDone}>
-      <p role="status">{refused ? 'This key has a different job. Press another one.' : 'Press a button, and then the new key.'}</p>
+    <Dialog title={say('Keys')} done={say('Done')} onDone={onDone}>
+      <p role="status">{say(refused ? 'This key has a different job. Press another one.' : 'Press a button, and then the new key.')}</p>
       <ul className="keys">
         {ACTIONS.map((action) => (
           <li key={action}>
-            <span id={`key-${action}`}>{NAMES[action]}</span>
+            <span id={`key-${action}`}>{say(NAMES[action])}</span>
             <button type="button" aria-labelledby={`key-${action} key-${action}-name`} aria-pressed={asked === action} onClick={() => setAsked(action)}>
               <span id={`key-${action}-name`}>{asked === action ? '...' : keys.name(action)}</span>
             </button>
           </li>
         ))}
       </ul>
-      <button type="button" className="plain" onClick={reset}>Reset keys</button>
+      <button type="button" className="plain" onClick={reset}>{say('Reset keys')}</button>
     </Dialog>
   );
 }
