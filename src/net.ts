@@ -24,7 +24,7 @@ const SIZE = 10;
 /** Milliseconds between two packets of this player, and between two snapshots of the relay. */
 const BEAT = 50;
 
-/** Milliseconds between two packets of a player who is alone, so that a lonely player costs almost nothing. */
+/** Milliseconds between two packets of a player who is alone, so that a lonely player causes almost no traffic. */
 const REST = 1000;
 
 /** The picture shows the guests this many milliseconds late, so that there is a snapshot on both sides of the moment. */
@@ -44,6 +44,9 @@ const SILENCE = 5000;
 
 /** Milliseconds after which the page changes to a new connection. The host ends each connection after 300 seconds. */
 const LIFE = 280000;
+
+/** Milliseconds after which a player who does nothing leaves the world. The host counts the time of each connection, also of a quiet one. */
+const IDLE = 600000;
 
 /** Milliseconds without news after which the numbers of the packets may have gone around, so that any packet is new. */
 const FORGET = 3000;
@@ -167,11 +170,14 @@ export class Guests {
 export class Link {
   readonly guests = new Guests();
   /** Random number of this page, by which the relay knows it again on a new connection. No other guest sees it. */
-  private readonly name = crypto.randomUUID();
+  private readonly name = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
   /** The connection that gives news, and the function that ends it. */
   private socket: WebSocket | null = null;
   private end = (): void => {};
-  private sent = 0;
+  /** Time of the last packet, the packet, and the time of the last one that was different. */
+  private sent = -REST;
+  private packet = new Uint8Array(SIZE);
+  private moved = 0;
   private wait = RETRY[0];
   /** Time for the next new connection. */
   private next = 0;
@@ -183,15 +189,23 @@ export class Link {
 
   /**
    * Sends the stance of this player, if the time for the next packet has come, and connects when it is time for a new connection.
+   * A player who does nothing for a long time leaves, and comes back with the next move.
    * Only a page that draws calls this. A page that is hidden or broken thus takes no place in a world.
    */
   send(stance: () => Stance): void {
     const now = performance.now();
-    if (now >= this.next) this.connect();
-    if (!this.socket || now - this.sent < (this.guests.count ? BEAT : REST) - 4) return;
+    if (now - this.sent < (this.guests.count ? BEAT : REST) - 4) return;
     this.sent = now;
+    const packet = encode(stance());
+    if (packet.some((byte, i) => byte !== this.packet[i])) this.moved = now;
+    this.packet = packet;
+    if (now - this.moved > IDLE) {
+      if (this.socket) this.end();
+      return;
+    }
+    if (now >= this.next) this.connect();
     // A stance that cannot leave now has no value later.
-    if (!this.socket.bufferedAmount) this.socket.send(encode(stance()));
+    if (this.socket && !this.socket.bufferedAmount) this.socket.send(packet);
   }
 
   /** Opens a new connection. It takes the place of the old one with its first snapshot, so the other players see no gap. */
@@ -206,6 +220,9 @@ export class Link {
       if (this.socket === socket) {
         this.socket = null;
         this.guests.clear();
+        this.wait = RETRY[0];
+        // A new connection is opening already. If it fails, it plans the next try.
+        if (this.next === Infinity) return;
       }
       this.next = performance.now() + this.wait;
       this.wait = Math.min(RETRY[1], this.wait * 2);
@@ -223,6 +240,7 @@ export class Link {
         this.end = end;
         this.next = now + LIFE;
         this.wait = RETRY[0];
+        this.sent = now - REST;
       }
       this.guests.take(new Uint8Array(data), now);
     };
