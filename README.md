@@ -36,7 +36,7 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 
 ## Size
 
-- The download is about 0.6 MB with compression. There are no image or model files: the code makes the city.
+- The download is about 0.4 MB with compression. There are no image or model files: the code makes the city.
 - The picture has about 900 rows at most, and whole-number steps make it larger. A 4K screen thus costs about the same as a small screen.
 - Small parts of a building exist only near the player.
 
@@ -55,7 +55,7 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 | `src/chess.ts`, `src/match.ts` | Rules and opponent, and the figures on the giant board |
 | `src/net.ts`, `server/` | Other players, and the relay that connects them |
 | `src/sheet.ts`, `src/Paper.tsx` | The paper that tears |
-| `src/World.tsx`, `src/main.tsx` | Scene, menu and dialogs |
+| `src/picture.ts`, `src/main.tsx` | Scene, menu and dialogs |
 
 ## Relay
 

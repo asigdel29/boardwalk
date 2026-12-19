@@ -1,6 +1,5 @@
 // Entry point: the canvas with large picture pixels, and a menu bar, dialogs and touch controls in the style of the period.
-import { Canvas } from '@react-three/fiber/webgpu';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { centre } from './city';
@@ -9,9 +8,9 @@ import { Game, RIVALS, START } from './game';
 import type { Hud } from './game';
 import { Match } from './match';
 import { Paper } from './Paper';
+import { Picture } from './picture';
 import { drawSigns } from './signs';
 import { view } from './surface';
-import { World } from './World';
 import './style.css';
 
 /** Rows of the picture at each pixel size; the window height is divided by a whole number to get near them. */
@@ -23,6 +22,7 @@ const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess' };
 // The sign texture is drawn once, so the typeface must be there first.
 await drawSigns();
 const game = new Game(new City(centre(START.x, START.y)), new Match());
+const picture = new Picture(game);
 
 /** Window height, which sets the size of a picture pixel. */
 const useWindowHeight = (): number => useSyncExternalStore(
@@ -68,12 +68,15 @@ function App() {
   const [shut, setShut] = useState(true);
   const [help, setHelp] = useState(false);
   const [hud, setHud] = useState<Hud>(() => game.hud());
+  const stage = useRef<HTMLElement>(null);
   const height = useWindowHeight() * devicePixelRatio;
   // A whole number of device pixels for each picture pixel keeps the dither clean.
   const block = Math.max(1, Math.round(height / (fine ? ROWS.fine : ROWS.chunky)));
   const won = hud.captured === RIVALS;
   game.iso = iso;
+  picture.scale = devicePixelRatio / block;
 
+  useEffect(() => picture.start(stage.current!, setHud), []);
   useEffect(() => {
     const press = (e: KeyboardEvent): void => {
       if (e.repeat || e.metaKey || e.ctrlKey) return;
@@ -97,16 +100,7 @@ function App() {
         {hud.players > 0 && <span className="players">Players {hud.players}</span>}
         <output aria-label="Captured pawns">{hud.captured}/{RIVALS}</output>
       </nav>
-      <main>
-        <Canvas
-          renderer={{ shadows: 'basic', depth: false }}
-          dpr={devicePixelRatio / block}
-          camera={{ fov: 52, near: 0.2, far: 1500 }}
-          aria-label="City on a chessboard"
-        >
-          <World game={game} onHud={setHud} />
-        </Canvas>
-      </main>
+      <main ref={stage} />
       {hud.chess !== null && (
         <p className="status" role="status">
           {hud.chess}
