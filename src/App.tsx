@@ -8,6 +8,7 @@ import { centre } from './city';
 import { CityMap } from './CityMap';
 import { City } from './cityMesh';
 import { Dialog, Help, Question } from './Dialogs';
+import { load, on } from './flags';
 import { Game, RIVALS, START } from './game';
 import type { Hud, Order } from './game';
 import { KeysPage } from './KeysPage';
@@ -38,9 +39,10 @@ type Open = Page | 'keys' | 'map' | null;
 /** Names of the things in reach, as the button shows them. */
 const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess' } as const;
 
-// The sign texture is drawn once, so the typeface must be there first.
-await drawSigns();
-const game = new Game(new City(centre(START.x, START.y)), new Match());
+// The threads of the city start at once. The game waits for the typeface of the signs and for the switches.
+const city = new City(centre(START.x, START.y));
+await Promise.all([drawSigns(), load()]);
+const game = new Game(city, new Match());
 const picture = new Picture(game);
 
 /** Window height, which sets the size of a picture pixel. */
@@ -138,10 +140,43 @@ function Notice({ given, hud, onAnswer }: { given: Answer; hud: Hud; onAnswer: (
   return hud.lesson && <p className="question" role="status">{hud.lesson}</p>;
 }
 
+/** Choices about sound, music and language; the children come after them. */
+function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onSound: (on: boolean) => void; onLanguage: (language: Language) => void; children: ReactNode }) {
+  const [music, setMusic] = useState(game.feel.music.on);
+  const [language, setLanguage] = useState(first);
+  const speak = (next: Language): void => {
+    choose(next).then(() => {
+      setLanguage(next);
+      onLanguage(next);
+    }).catch(report);
+  };
+  return (
+    <>
+      <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => onSound(e.target.checked)} /> {say('Sound')}</label>
+      {on('music') && <label className="tick"><input type="checkbox" checked={music} disabled={!sound} onChange={(e) => {
+        game.feel.music.on = e.target.checked;
+        setMusic(e.target.checked);
+      }} /> {say('Music')}</label>}
+      <label>
+        {say('Language')}
+        <select value={language} onChange={(e) => speak(e.target.value as Language)}>
+          {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+        </select>
+      </label>
+      {children}
+    </>
+  );
+}
+
 /** Switch of the player for cookies. It is off before the first answer. */
 function Cookies({ given, onAnswer }: { given: Answer; onAnswer: (given: 'yes' | 'no') => void }) {
   if (!asks) return null;
   return <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => onAnswer(e.target.checked ? 'yes' : 'no')} /> {say('Cookies and recording')}</label>;
+}
+
+/** True if the page follows an order: in the photo mode only what belongs to a picture, and no photo mode without its switch. */
+function allowed(order: Order, photo: boolean): boolean {
+  return photo ? ['photo', 'shot', 'pixels', 'sound', 'music'].includes(order) : order !== 'photo' || on('photo');
 }
 
 function App({ paper }: { paper: Paper }) {
@@ -152,9 +187,9 @@ function App({ paper }: { paper: Paper }) {
   const [hud, setHud] = useState<Hud>(() => game.hud());
   const [broken, setBroken] = useState(false);
   const [sound, setSound] = useState(game.feel.sound.on);
-  const [music, setMusic] = useState(game.feel.music.on);
   const [given, setGiven] = useState(lastAnswer);
-  const [language, setLanguage] = useState(first);
+  // A new language draws the page again.
+  const [, setLanguage] = useState<Language | null>(null);
   const [framed, setFramed] = useState(true);
   const stage = useRef<HTMLElement>(null);
   useWindowHeight();
@@ -169,16 +204,10 @@ function App({ paper }: { paper: Paper }) {
     setSound(on);
   };
 
-  /** Switches the music. */
-  const play = (on: boolean): void => {
-    game.feel.music.on = on;
-    setMusic(on);
-  };
-
   /** Shows the new answer at once, and keeps it when the server has it. */
   const decide = (next: 'yes' | 'no'): void => {
     setGiven(next);
-    answer(next).catch(report);
+    answer(next, game.heat).catch(report);
   };
 
   useEffect(() => {
@@ -197,7 +226,7 @@ function App({ paper }: { paper: Paper }) {
       game.open = true;
       game.feel.sound.wake();
       // A yes from the last visit still counts; the server makes the cookie new.
-      if (asks && lastAnswer() === 'yes') answer('yes').catch(report);
+      if (asks && lastAnswer() === 'yes') answer('yes', game.heat).catch(report);
     });
     const press = (e: KeyboardEvent): void => {
       if (e.code !== 'Escape') return;
@@ -209,7 +238,7 @@ function App({ paper }: { paper: Paper }) {
   }, []);
 
   const orders: Partial<Record<Order, () => void>> = {
-    iso: () => setIso(!iso), pixels: () => setFine(!fine), sound: () => hear(!sound), music: () => play(!music), options: () => setOpen('options'), map: () => setOpen('map'),
+    iso: () => setIso(!iso), pixels: () => setFine(!fine), sound: () => hear(!sound), music: () => { game.feel.music.on = !game.feel.music.on; }, options: () => setOpen('options'), map: () => setOpen('map'),
     photo: () => {
       setIso(false);
       game.togglePhoto();
@@ -219,32 +248,15 @@ function App({ paper }: { paper: Paper }) {
       game.tell(say('The picture was not saved'));
     }),
   };
-  // In the photo mode, the page does only what belongs to a picture.
   game.onOrder = (order) => {
-    if (!hud.photo || ['photo', 'shot', 'pixels', 'sound', 'music'].includes(order)) orders[order]?.();
+    if (allowed(order, hud.photo)) orders[order]?.();
   };
   const commands = [
     { name: say('Isometric view'), key: game.keys.name('iso'), on: iso, run: orders.iso! },
     { name: say('Big pixels'), key: game.keys.name('pixels'), on: !fine, run: orders.pixels! },
-    { name: say('Photo mode'), key: game.keys.name('photo'), on: hud.photo, run: orders.photo! },
+    { name: say('Photo mode'), key: game.keys.name('photo'), on: hud.photo, run: orders.photo!, gone: !on('photo') },
     { name: say('Map'), key: game.keys.name('map'), on: open === 'map', run: orders.map! },
   ];
-  const options = (
-    <>
-      <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> {say('Sound')}</label>
-      <label className="tick"><input type="checkbox" checked={music} disabled={!sound} onChange={(e) => play(e.target.checked)} /> {say('Music')}</label>
-      <label>
-        {say('Language')}
-        <select value={language} onChange={(e) => {
-          const next = e.target.value as Language;
-          choose(next).then(() => setLanguage(next)).catch(report);
-        }}>
-          {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
-        </select>
-      </label>
-      <Cookies given={given} onAnswer={decide} />
-    </>
-  );
   return (
     <>
       {!hud.photo && <Menu hud={hud} view={commands} open={open} onOpen={(page) => setOpen(open === page ? null : page)} />}
@@ -257,7 +269,7 @@ function App({ paper }: { paper: Paper }) {
         <Dialog title={say('The picture stopped')} done={say('Try again')} onDone={() => location.reload()}>
           <p>{say('The graphics processor of this device is not available to the page.')}</p>
         </Dialog>
-      ) : <Pages open={open} hud={hud} options={options} onOpen={setOpen} />}
+      ) : <Pages open={open} hud={hud} options={<Choices sound={sound} onSound={hear} onLanguage={setLanguage}><Cookies given={given} onAnswer={decide} /></Choices>} onOpen={setOpen} />}
     </>
   );
 }

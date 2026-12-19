@@ -1,5 +1,5 @@
 // The answer of the visitor about cookies, and what may start after a yes. Before the answer, nothing here has an effect.
-import type { Hud } from './game';
+import type { Game, Hud } from './game';
 
 /** Key of the PostHog project. A build without it records no visits, so it also asks nothing. */
 const KEY: string | undefined = import.meta.env.VITE_POSTHOG_KEY;
@@ -28,13 +28,13 @@ let newest: Answer = null;
 let work: Promise<void> = Promise.resolve();
 
 /** Keeps the answer, and starts or ends the recording. The game goes on if this fails. */
-export function answer(given: 'yes' | 'no'): Promise<void> {
+export function answer(given: 'yes' | 'no', heat: Game['heat']): Promise<void> {
   newest = given;
-  return (work = work.catch(() => {}).then(() => keep(given)));
+  return (work = work.catch(() => {}).then(() => keep(given, heat)));
 }
 
 /** Does the work for one answer. */
-async function keep(given: 'yes' | 'no'): Promise<void> {
+async function keep(given: 'yes' | 'no', heat: Game['heat']): Promise<void> {
   // A no counts at once, also without a connection. The server then makes the cookie last longer.
   if (given === 'no') document.cookie = 'visitor=no; path=/; max-age=15552000; secure; samesite=lax';
   try {
@@ -43,7 +43,7 @@ async function keep(given: 'yes' | 'no'): Promise<void> {
     if (given === 'no' || !KEY || follow) return;
     const { record } = await import('./telemetry');
     // The visitor may have said no in the meantime.
-    if (newest === 'yes') follow = record(KEY, kept());
+    if (newest === 'yes') follow = record(KEY, kept(), heat);
   } finally {
     // The recorder writes nothing to the device, so a new page is a clean start.
     if (given === 'no' && follow) location.reload();

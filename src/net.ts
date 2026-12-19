@@ -2,6 +2,7 @@
 // It has no graphics, so a test can drive it. The game works as before when no relay answers.
 import { apart, turnTo } from './city.ts';
 import type { Mount } from './city.ts';
+import { on } from './flags.ts';
 
 /** Place and pose of a player, as the relay passes it on. Angles are in radians, lengths in metres. */
 export type Stance = {
@@ -193,6 +194,7 @@ export class Link {
    * Only a page that draws calls this. A page that is hidden or broken thus takes no place in a world.
    */
   send(stance: () => Stance): void {
+    if (!on('players')) return;
     const now = performance.now();
     if (now - this.sent < (this.guests.seen.length ? BEAT : REST) - 4) return;
     this.sent = now;

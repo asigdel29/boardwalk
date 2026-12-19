@@ -1,4 +1,5 @@
 // The controller: its sticks and buttons in each frame, its names for the buttons, and its motors.
+import { on } from './flags.ts';
 import { say } from './words.ts';
 
 /** Part of the way of a stick that does nothing, because an old stick does not come back to the middle. */
@@ -36,7 +37,7 @@ export class Pad {
 
   /** Reads the controller, and returns the buttons that went down since the last frame. */
   poll(): number[] {
-    this.pad = navigator.getGamepads?.().find((pad) => pad?.mapping === 'standard') ?? null;
+    this.pad = !on('pad') ? null : navigator.getGamepads?.().find((pad) => pad?.mapping === 'standard') ?? null;
     const { axes = [], buttons = [] } = this.pad ?? {};
     const [x = 0, y = 0, lookX = 0, lookY = 0] = axes;
     this.move = curve(x, y);

@@ -12,6 +12,8 @@ import type { Action } from './keys';
 import type { Match } from './match';
 import { Link } from './net';
 import type { Stance } from './net';
+import { on } from './flags';
+import { Heat } from './heat';
 import { PAD } from './pad';
 import { Photo } from './photo';
 import { PIECES, Pieces } from './pieces';
@@ -171,6 +173,8 @@ export class Game {
   playing = false;
   /** Lost pieces of White that the player has found. */
   readonly pieces = new Pieces();
+  /** Time of the players on each tile. */
+  readonly heat = new Heat();
   /** Free camera of the photo mode; the city then stands still. */
   photo: Photo | null = null;
   /** Line of news, and the seconds for which it still stays. */
@@ -217,19 +221,25 @@ export class Game {
       this.photo.move([...this.wish(), up], this.yaw, this.pitch, frame);
       return;
     }
-    if (this.open) this.sky.step(dt);
     for (const rival of this.rivals) if (rival.burst) rival.burst += dt;
     if (this.ride) this.drive(this.ride, dt);
     else this.walk(dt);
     this.hop = false;
     if (!this.playing) this.strike(dt);
     this.search();
-    if (this.open) this.teach(dt);
+    if (this.open) this.live(dt);
+  }
+
+  /** Lets the time of the city pass, when the player sees it. */
+  private live(dt: number): void {
+    this.sky.step(dt, on('weather'));
+    if (on('heat')) this.heat.add(this.hero, this.link.guests.seen, dt);
+    this.teach(dt);
   }
 
   /** Takes a lost piece that is in reach. */
   private search(): void {
-    if (!this.pieces.take(this.hero)) return;
+    if (!on('pieces') || !this.pieces.take(this.hero)) return;
     const { size } = this.pieces.found;
     const last = size === PIECES.length;
     this.tell(last ? say('White has all its pieces again!') : say('Lost piece {0} of {1}', size, PIECES.length));

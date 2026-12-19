@@ -1,7 +1,8 @@
 // The dialog with the map of the city. A tap on the map sends the player to that place.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { COLS, DEPTH, TILE } from './city';
 import { Dialog } from './Dialogs';
+import { on } from './flags';
 import { RIVALS } from './game';
 import type { Game } from './game';
 import { PIECES, squareOf } from './pieces';
@@ -15,7 +16,7 @@ const BEAT = 200;
 /** Everything that has a mark, the player last. */
 function marks(game: Game): Mark[] {
   return [
-    ...PIECES.map((at, i): Mark => ({ kind: game.pieces.found.has(i) ? 'found' : 'lost', at })),
+    ...(on('pieces') ? PIECES : []).map((at, i): Mark => ({ kind: game.pieces.found.has(i) ? 'found' : 'lost', at })),
     ...game.rides.map(({ at }): Mark => ({ kind: 'ride', at })),
     ...game.rivals.filter(({ burst }) => !burst).map(({ walker }): Mark => ({ kind: 'pawn', at: walker.at })),
     ...game.link.guests.seen.map((at): Mark => ({ kind: 'guest', at })),
@@ -25,8 +26,9 @@ function marks(game: Game): Mark[] {
 
 export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [warm, setWarm] = useState(false);
   useEffect(() => {
-    const plan = drawPlan();
+    const plan = drawPlan(warm ? game.heat.levels() : null);
     const pen = canvas.current!.getContext('2d')!;
     const draw = (): void => {
       pen.drawImage(plan, 0, 0);
@@ -35,7 +37,7 @@ export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
     draw();
     const timer = setInterval(draw, BEAT);
     return () => clearInterval(timer);
-  }, [game]);
+  }, [game, warm]);
   const left = game.rivals.filter(({ burst }) => !burst).length;
   return (
     <Dialog kind="map" title={say('You are on {0}', squareOf(game.hero))} done={say('Done')} onDone={onDone}>
@@ -48,6 +50,7 @@ export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
         }}
       />
       <p>{say('{0} of {1} lost pieces of White found. {2} of {3} black pawns left. A diamond is a horse or a bike. Tap the map to walk there.', game.pieces.found.size, PIECES.length, left, RIVALS)}</p>
+      {on('heat') && <label className="tick"><input type="checkbox" checked={warm} onChange={(e) => setWarm(e.target.checked)} /> {say('Where players go')}</label>}
     </Dialog>
   );
 }

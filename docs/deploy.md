@@ -39,6 +39,44 @@ The site works without PostHog. Without a key, it records no visits and asks no 
 
 Do not write the key in a file of this repository.
 
+## Turn a part of the game off
+
+Use this procedure when a part has a fault and a new release is too slow.
+
+1. Open **Storage** in the Vercel project, and create an Edge Config store one time. Vercel then sets `EDGE_CONFIG`.
+2. Deploy again one time, so that the function reads this variable.
+3. Add the item `flags` to the store, for example `{ "music": false }`.
+4. Wait one minute. Each new visit then starts without this part.
+5. Set the value to `true` to turn the part on again.
+
+| Switch | Part |
+| --- | --- |
+| `weather` | Rain, storm, snow and fog. Without it, the sky is always clear. |
+| `music` | The music. |
+| `space` | The sounds of cars, people, the train and the rides of other players. |
+| `pieces` | The lost pieces. |
+| `photo` | The photo mode. |
+| `pad` | The controller. |
+| `players` | The connection with other players. |
+| `heat` | The time on tiles, and the places of clicks. |
+
+To test a switch on one page, add it to the address: `?flags=-music,-photo`.
+
+## See where players go
+
+PostHog gets the event `time on tiles` one time a minute, only after a yes. This query gives the seconds of all visitors on each tile:
+
+~~~sql
+SELECT tile, sum(seconds) AS total
+FROM (
+  SELECT arrayJoin(JSONExtractKeysAndValues(properties.seconds, 'Float64')) AS pair, pair.1 AS tile, pair.2 AS seconds
+  FROM events WHERE event = 'time on tiles'
+)
+GROUP BY tile ORDER BY total DESC
+~~~
+
+A tile has the form `x,y`, as in `?at=x,y,angle`. For the clicks on the page, open **Heatmaps** in PostHog.
+
 ## Read the errors
 
 1. Open the project in Vercel, and select **Logs**.

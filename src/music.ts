@@ -1,4 +1,5 @@
 // Plays the piece of the moment, quietly, with square waves. It comes and goes, with silence between two pieces.
+import { on } from './flags';
 import { SCORES } from './score';
 import type { Mood, Note } from './score';
 import type { Sound } from './sound';
@@ -28,9 +29,9 @@ export class Music {
 
   constructor(private readonly sound: Sound) {}
 
-  /** True if the player wants music. */
+  /** True if the player wants music, and the owner did not turn it off. */
   get on(): boolean {
-    return this.wanted;
+    return this.wanted && on('music');
   }
 
   set on(wanted: boolean) {
@@ -42,7 +43,7 @@ export class Music {
   /** Prepares the notes of the next moment for a mood of the game. */
   step(mood: Mood, dt: number): void {
     const { context } = this.sound;
-    if (!context || !this.wanted) return;
+    if (!context || !this.on) return;
     this.change = mood === this.mood ? 0 : this.change + dt;
     if (this.change >= STEADY) this.begin(mood, context);
     if (!this.mood) return;

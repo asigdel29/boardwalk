@@ -34,13 +34,21 @@ function ground(x: number, y: number): boolean {
   return !isStreet(tx, ty) && x % 4 === 0 && y % 4 === 0;
 }
 
-/** Draws the city without marks. */
-export function drawPlan(): HTMLCanvasElement {
+/** Order in which the pixels of a field of four by four turn black, as a part of 1. */
+const ORDER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((n) => (n + 0.5) / 16);
+
+/**
+ * Draws the city without marks. With the time on each tile, the buildings are only outlines,
+ * and a tile is darker the longer the time is.
+ */
+export function drawPlan(levels: Float32Array | null): HTMLCanvasElement {
   const canvas = Object.assign(document.createElement('canvas'), PLAN);
   const pen = canvas.getContext('2d')!;
   const picture = pen.createImageData(PLAN.width, PLAN.height);
   for (let i = 0; i < PLAN.width * PLAN.height; i++) {
-    picture.data.fill(ground(i % PLAN.width, Math.floor(i / PLAN.width)) ? 0 : 255, i * 4, i * 4 + 3);
+    const [x, y] = [i % PLAN.width, Math.floor(i / PLAN.width)];
+    const level = levels?.[Math.floor(y / TILE_PIXELS) * COLS + Math.floor(x / TILE_PIXELS)];
+    picture.data.fill((level ? level > ORDER[(y % 4) * 4 + (x % 4)] : ground(x, y)) ? 0 : 255, i * 4, i * 4 + 3);
     picture.data[i * 4 + 3] = 255;
   }
   pen.putImageData(picture, 0, 0);
@@ -48,6 +56,10 @@ export function drawPlan(): HTMLCanvasElement {
   for (const { x, y, size, code } of LOTS) {
     if (isOpen(x, y) || '~.,*Twiotgf'.includes(code)) continue;
     const side = size * TILE_PIXELS;
+    if (levels) {
+      pen.strokeRect(x * TILE_PIXELS + 1.5, y * TILE_PIXELS + 1.5, side - 3, side - 3);
+      continue;
+    }
     pen.fillStyle = '#000';
     pen.fillRect(x * TILE_PIXELS + 1, y * TILE_PIXELS + 1, side - 2, side - 2);
     if (size === 1) continue;
