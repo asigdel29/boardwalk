@@ -3,4 +3,3 @@ dist
 archive
 .DS_Store
 .env*
-server/server

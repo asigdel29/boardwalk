@@ -8,7 +8,7 @@ const still: Stance = { x: 100, y: 0.2, z: 200, heading: 1, mount: null, swing: 
 
 /** Snapshot as the relay makes it: the stance bytes follow the slot of each player. */
 const snapshot = (self: number, tick: number, players: Record<number, Stance>): Uint8Array =>
-  Uint8Array.from([self, tick, ...Object.entries(players).flatMap(([slot, stance]) => [Number(slot), ...encode(stance, 0).subarray(1)])]);
+  Uint8Array.from([self, tick, ...Object.entries(players).flatMap(([slot, stance]) => [Number(slot), ...encode(stance).subarray(1)])]);
 
 test('a stance comes back from its bytes', () => {
   const ride: Stance = { x: -3.21, y: 2.35, z: 399.99, heading: 6.1, mount: 'bike', swing: true, air: true, nose: -0.7, lean: 0.61 };

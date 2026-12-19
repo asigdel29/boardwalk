@@ -14,7 +14,7 @@ import { inkMaterial, inkTime, instances, outline, view } from './surface';
 /** Roles of the people on the streets. */
 const CROWD: Role[] = ['pawn', 'queen', 'bishop', 'rook', 'king'];
 
-/** Largest number of other players in one world; server/world.go has the limit. */
+/** Figures for other players. The limit of a world in api/world.ts must not be higher. */
 const GUESTS = 100;
 
 /** Direction to the sun, the half width of the area with shadows in metres (street and isometric view), and the shadow pixels on a side. */

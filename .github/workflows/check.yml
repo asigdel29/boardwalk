@@ -1,4 +1,4 @@
-# Builds the page and tests the page and the relay for each change.
+# Builds the page, and tests the page and the functions of the server for each change.
 name: check
 on:
   push:
@@ -16,11 +16,6 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
       - run: npm ci
       - run: npm run build
       - run: npm test
-      - run: docker build server

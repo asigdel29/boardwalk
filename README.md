@@ -5,16 +5,15 @@ A 3D city on a chessboard that you can explore in a browser. The picture uses on
 - Walk, or ride a horse or a dirt bike over the ramps.
 - Take the eight black pawns that walk on the streets.
 - Walk to the chess square and play white. The pieces walk and fight for their squares.
-- Meet other players. A world holds 100 guests, and nobody needs an account.
+- Meet other players. A world holds 40 guests, and nobody needs an account.
 
 ## Run
 
-You need Node 26. The relay for other players also needs Go 1.26.
+You need Node 26.
 
 1. Install the packages: `npm install`
-2. Start the page: `npm run dev`
-3. Start the relay in a second terminal: `npm run relay`
-4. Open `http://localhost:5180/`
+2. Start the page and the relay: `npm run dev`
+3. Open `http://localhost:5180/` in two windows to see two players
 
 The game also works without the relay. You are then alone in the city.
 
@@ -55,7 +54,7 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 | `src/game.ts`, `src/ride.ts` | Player, camera, sword, rides and lessons |
 | `src/feel.ts`, `src/sound.ts` | Sound, vibration, shake and the star of a hit |
 | `src/chess.ts`, `src/match.ts` | Rules and opponent, and the figures on the giant board |
-| `src/net.ts`, `server/` | Other players, and the relay that connects them |
+| `src/net.ts`, `api/world.ts` | Other players, and the relay that connects them |
 | `src/report.ts`, `api/error.ts` | Error log |
 | `src/visitor.ts`, `src/telemetry.ts`, `api/consent.ts` | Question about cookies, and the recording after a yes |
 | `src/main.ts`, `src/sheet.ts`, `src/paper.ts` | Start of the page, and the paper that tears |
@@ -63,18 +62,21 @@ Add `?at=x,y,angle` to the address to start at a different place. The units are 
 
 ## Relay
 
-The relay uses WebTransport datagrams. Each player sends 10 bytes, 20 times a second. The relay sends one picture of the world back to each player at the same rate.
+The relay is a function on Vercel, at `/api/world`. It uses a WebSocket. Each player sends 10 bytes, 20 times a second. The relay sends one picture of the world back to each player at the same rate. A player who is alone sends and gets only one packet a second.
 
-The relay makes a certificate for this computer when it starts. This certificate is good for 14 days, so restart the relay before that time.
+- **One instance is one world.** Vercel can start more than one instance. Players on different instances do not see each other.
+- **Vercel ends each connection after 300 seconds.** The page opens a new one after 280 seconds and then closes the old one. The other players see no gap.
+- **A world holds 40 guests**, and a maximum of 20 from one address. The next guest is alone, and tries again.
 
-To use a relay on a public server:
+The free plan of Vercel includes 10 GB a month of traffic from functions. These are measured values without the overhead of the network:
 
-1. Get a certificate for the name of the server.
-2. Start the relay with `-addr :4433`, `-cert` and `-key` for the certificate files, and `-origin` for the address of the page. The server must accept UDP. `server/Dockerfile` makes a container.
-3. Add the address of the relay to `connect-src` in `vercel.json`.
-4. Set `VITE_RELAY` to the address of the relay, for example `https://relay.example:4433`, and build the page.
+| Players in a world | Traffic in one hour | Hours in 10 GB |
+| --- | --- | --- |
+| 2 | 0.006 GB | 1700 |
+| 10 | 0.09 GB | 110 |
+| 40 | 1.2 GB | 8 |
 
-You can start one relay on each continent. Put all addresses in `VITE_RELAY` with a space between them. The page calls all of them and keeps the first that answers. Players on different relays do not see each other.
+When a project uses more than its free part, Vercel can stop the site until the next month. To change the limit of 40, change `CROWD` in `api/world.ts`. The maximum is 100, because the page has figures for 100 guests.
 
 ## Deploy
 
@@ -87,7 +89,6 @@ Set these in the project on Vercel:
 | Web Analytics, Speed Insights | Switch them on. They count visits and measure loading times without cookies. |
 | System environment variables | Let the build read them. The error log then shows the version. |
 | `VITE_POSTHOG_KEY` | Key of a PostHog project in the United States. Without it, the site records no visits and asks no question. |
-| `VITE_RELAY` | Addresses of the relays. Without it, each player is alone. |
 
 In the PostHog project, switch on the recording of visits, and switch on the setting that discards IP addresses.
 
@@ -97,6 +98,7 @@ In the PostHog project, switch on the recording of visits, and switch on the set
 - The site has one cookie with the name `visitor`. It does not exist before an answer. It stays for half a year, and the player can change the answer in Help.
 - After a yes, the cookie has a random number. PostHog gets this number, so that it can connect the visits of one person. A later version of the site can use it to remember its visitors.
 - After a no, the cookie has only the word `no`.
+- The relay knows a page by a random number, which the page forgets when it closes. The relay uses the address of a visitor only to count the guests from one address, and keeps it only during the connection.
 - The browser keeps the choice of the player about sound. The site does not send this choice.
 - A browser with Global Privacy Control gives a no at each visit, without a question.
 - The error log has no data about the visitor, so it also works without a yes. The server of the site sends a copy to PostHog if `VITE_POSTHOG_KEY` is there.
