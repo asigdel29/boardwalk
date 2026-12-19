@@ -17,8 +17,8 @@ for (const relay of process.env.VITE_RELAY?.split(' ') ?? []) {
 
 export default defineConfig({
   plugins: [early],
-  // The page also needs the kind and the version of a build on Vercel.
-  envPrefix: ['VITE_', 'VERCEL_ENV', 'VERCEL_GIT_COMMIT_SHA'],
+  // The error log also needs the version of a build on Vercel.
+  envPrefix: ['VITE_', 'VERCEL_GIT_COMMIT_SHA'],
   build: { target: 'esnext', assetsInlineLimit: 0 },
   // The source files of three let the build leave out more of the library than the large files of the package do.
   resolve: {

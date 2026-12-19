@@ -1,18 +1,16 @@
 // Keeps the answer of a visitor about cookies, and gives a number to a visitor who says yes.
-// Safari deletes a cookie from a script after seven days, so the server sets them.
+// Safari deletes a cookie from a script after seven days, so the server sets it.
 
-/** Life of both cookies in seconds: half a year. */
+/** Life of the cookie in seconds: half a year. */
 const LIFE = 180 * 24 * 3600;
 
-/** Sets the cookies for "?answer=yes", which also returns the number of the visitor, or for "?answer=no". */
+/** Sets the cookie "visitor" to the number of the visitor for "?answer=yes", and to "no" for "?answer=no". */
 export function POST(request: Request): Response {
   if (request.headers.get('sec-fetch-site') !== 'same-origin') return new Response(null, { status: 403 });
   const answer = new URL(request.url).searchParams.get('answer');
   if (answer !== 'yes' && answer !== 'no') return new Response(null, { status: 400 });
-  const known = /(?:^|; )__Host-visitor=([0-9a-f-]{36})(?:;|$)/.exec(request.headers.get('cookie') ?? '')?.[1];
-  const visitor = answer === 'yes' ? known ?? crypto.randomUUID() : '';
-  const headers = new Headers({ 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' });
-  headers.append('Set-Cookie', `consent=${answer}; Path=/; Max-Age=${LIFE}; Secure; SameSite=Lax`);
-  headers.append('Set-Cookie', `__Host-visitor=${visitor}; Path=/; Max-Age=${visitor ? LIFE : 0}; Secure; HttpOnly; SameSite=Lax`);
-  return new Response(visitor, { headers });
+  const known = /(?:^|; )visitor=([0-9a-f-]{36})(?:;|$)/.exec(request.headers.get('cookie') ?? '')?.[1];
+  const visitor = answer === 'yes' ? known ?? crypto.randomUUID() : 'no';
+  // The page reads the cookie to know the answer, so it is open to the scripts of this site.
+  return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store', 'Set-Cookie': `visitor=${visitor}; Path=/; Max-Age=${LIFE}; Secure; SameSite=Lax` } });
 }

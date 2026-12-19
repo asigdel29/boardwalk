@@ -74,8 +74,8 @@ function Question({ onAnswer }: { onAnswer: (given: 'yes' | 'no') => void }) {
       <details>
         <summary>Details</summary>
         <p>
-          A yes sets a cookie with a random number for half a year. PostHog then gets your clicks, your moves in the game and a small film of the picture.
-          With a no, the site only counts visits, loading times and errors, without cookies. You can change your answer in Help.
+          A yes sets a cookie with a random number for half a year. PostHog then gets this number, your clicks, your moves in the game and a small film of the picture.
+          With a no, the cookie has only the no. The site then counts visits, loading times and errors, but not who you are. You can change your answer in Help.
         </p>
       </details>
       <button type="button" onClick={() => onAnswer('no')}>No</button>
@@ -125,7 +125,7 @@ function App({ paper }: { paper: Paper }) {
       setShut(false);
       game.open = true;
       game.feel.sound.wake();
-      // A yes from the last visit still counts; the server makes the cookies new.
+      // A yes from the last visit still counts; the server makes the cookie new.
       if (asks && lastAnswer() === 'yes') answer('yes').catch(report);
     });
   }, []);
@@ -211,7 +211,7 @@ if (matchMedia('(pointer: coarse)').matches) view.thrift.value = 1.6;
 export function start(paper: Paper): void {
   createRoot(document.getElementById('root')!).render(<App paper={paper} />);
   // Vercel counts visits and measures loading times without cookies. The numbers wait until the page is there.
-  if (!import.meta.env.VERCEL_ENV || (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
+  if (import.meta.env.DEV || (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
   const names = import.meta.env.VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG;
   void paper.opened.then(() => {
     inject({}, names);
