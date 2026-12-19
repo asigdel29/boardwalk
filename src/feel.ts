@@ -1,5 +1,6 @@
-// What the player feels: for each hit, jump and landing a sound, a vibration, and a short stop, a star or a shake of the picture.
+// What the player feels: for each hit, jump and landing a sound, a vibration of the phone or the controller, and a short stop, a star or a shake of the picture.
 import { Vector3 } from 'three/webgpu';
+import { Pad } from './pad';
 import { Sound } from './sound';
 
 /** Wish of the player for less motion: no star and no shake. */
@@ -14,6 +15,7 @@ const REST = 0.5;
 
 export class Feel {
   readonly sound = new Sound();
+  readonly pad = new Pad();
   /** Strength of the shake, from 0 to 1. */
   shake = 0;
   /** Place of the last hit. */
@@ -36,6 +38,13 @@ export class Feel {
     return dt - held;
   }
 
+  /** Moves the phone or the controller for a time, with a force from 0 to 1. */
+  private buzz(milliseconds: number, force: number): void {
+    // A browser allows this only after a touch.
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(milliseconds);
+    this.pad.rumble(milliseconds * 3, force);
+  }
+
   /** A blade or a wheel meets a body. */
   hit(at: { x: number; y: number; z: number }): void {
     this.spot.set(at.x, at.y + 1.2, at.z);
@@ -46,7 +55,7 @@ export class Feel {
     }
     this.sound.noise(0.22, 0.5, 5000);
     this.sound.tone(190, 45, 0.25, 0.3);
-    navigator.vibrate?.(40);
+    this.buzz(40, 0.9);
   }
 
   /** The sword cuts the air. */
@@ -57,7 +66,7 @@ export class Feel {
   /** A ride leaves the ground by itself. */
   hop(): void {
     this.sound.tone(150, 420, 0.12, 0.12);
-    navigator.vibrate?.(10);
+    this.buzz(10, 0.3);
   }
 
   /** A ride comes down with a speed in m/s. */
@@ -66,7 +75,7 @@ export class Feel {
     if (!CALM.matches) this.shake = Math.max(this.shake, force * 0.7);
     this.sound.noise(0.12, force * 0.35, 2500);
     this.sound.tone(90, 40, 0.16, force * 0.35);
-    navigator.vibrate?.(Math.round(force * 35));
+    this.buzz(Math.round(force * 35), force);
   }
 
   /** A foot or a hoof meets the ground. */

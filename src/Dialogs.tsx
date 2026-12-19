@@ -1,6 +1,9 @@
 // The windows over the picture: the question about cookies, the help, and the frame that all dialogs share.
-import { useId } from 'react';
+import { Fragment, useId } from 'react';
 import type { ReactNode } from 'react';
+import type { Game, Hud } from './game';
+import type { Action } from './keys';
+import { PAD } from './pad';
 
 /** Window with a title, a content, and one button that closes it. */
 export function Dialog({ title, done, onDone, side, children }: { title: string; done: string; onDone: () => void; side?: boolean; children: ReactNode }) {
@@ -14,18 +17,28 @@ export function Dialog({ title, done, onDone, side, children }: { title: string;
   );
 }
 
+/** What the keys or the buttons do, as pairs of a name and an action. */
+function guide({ keys, feel: { pad } }: Game, hand: Hud['hand']): [string, string][] {
+  const name = (action: Action): string => keys.name(action);
+  const [walk, run, strike, use, more] = hand === 'pad'
+    ? ['Left stick', 'Press it', pad.name(PAD.south), pad.name(PAD.west), pad.name(PAD.north)]
+    : [keys.walk, name('run'), name('strike'), name('use'), ['iso', 'pixels', 'sound'].map((action) => name(action as Action)).join(', ')];
+  return [
+    [walk, 'walk or steer'], [run, 'run, gallop, wheelie'], [strike, 'sword, or jump on a ride'], [use, 'ride, get off, play chess'],
+    [more, hand === 'pad' ? 'isometric view' : 'isometric view, big pixels, sound'],
+  ];
+}
+
 /** How to play. */
-export function Help({ onDone }: { onDone: () => void }) {
+export function Help({ game, hand, onDone }: { game: Game; hand: Hud['hand']; onDone: () => void }) {
   return (
     <Dialog title="White to move" done="Play" onDone={onDone}>
       <p>Tap a square to walk there. Tap a black pawn to attack it, or a horse or a bike to ride it. Drag to look around.</p>
-      <dl>
-        <dt>W A S D</dt><dd>walk or steer</dd>
-        <dt>Shift</dt><dd>run, gallop, wheelie</dd>
-        <dt>Space</dt><dd>sword, or jump on a ride</dd>
-        <dt>E</dt><dd>ride, get off, play chess</dd>
-        <dt>I, P, M</dt><dd>isometric view, big pixels, sound</dd>
-      </dl>
+      {hand !== 'touch' && (
+        <dl>
+          {guide(game, hand).map(([name, action]) => <Fragment key={action}><dt>{name}</dt><dd>{action}</dd></Fragment>)}
+        </dl>
+      )}
     </Dialog>
   );
 }

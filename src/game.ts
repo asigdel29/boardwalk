@@ -6,9 +6,13 @@ import { BOARD, COLS, DEPTH, STATIONS, TILE, apart, centre, codeAt, findPath, gr
 import type { Mount, Point } from './city';
 import type { City } from './cityMesh';
 import { CALM, Feel } from './feel';
+import { covered, guide } from './focus';
+import { Keys, WAYS } from './keys';
+import type { Action } from './keys';
 import type { Match } from './match';
 import { Link } from './net';
 import type { Stance } from './net';
+import { PAD } from './pad';
 import { Ride } from './ride';
 import { Sky } from './sky';
 
@@ -29,25 +33,46 @@ const EYE = { fov: 40, span: 8.6 };
 /** Number of people on the streets. */
 const CITIZENS = 60;
 
-/** Keys that move the knight, as [right, forward]. */
-const KEYS: Record<string, [number, number]> = {
-  KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
-  KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+/** Order of the player: the action of a key, or the dialog that a controller opens. */
+export type Order = Action | 'options';
+
+/** Orders of the buttons of a controller. */
+const BUTTONS: Record<number, Order> = {
+  [PAD.south]: 'strike', [PAD.west]: 'use', [PAD.north]: 'iso', [PAD.start]: 'options',
+  [PAD.up]: 'forward', [PAD.down]: 'back', [PAD.left]: 'left', [PAD.right]: 'right',
 };
+
+/** Speed of the camera at the end of the right stick, in radians for each second: to the side, and up. */
+const LOOK = [2.8, 1.5];
+
+/** What the player holds: keys and a mouse, nothing but the screen, or a controller. */
+type Hand = 'keys' | 'touch' | 'pad';
 
 /** Seconds for which a lesson stays if the player does not do what it says. */
 const PATIENCE = 20;
 
-/** Short lessons, one at a time, each at the moment when it helps: the text for keys and for fingers, when it helps, and when it is learned. */
-const LESSONS: { keys: string; touch: string; now: (g: Game) => boolean; learned: (g: Game) => boolean }[] = [
-  { keys: 'Walk with W A S D, or click a square', touch: 'Walk with the stick, or tap a square', now: () => true, learned: (g) => g.walked > 4 || g.ride !== null },
-  { keys: 'Drag to look around', touch: 'Drag to look around', now: (g) => g.ride === null, learned: (g) => g.lastDrag > 0 },
-  { keys: 'The arrow leads to a black pawn', touch: 'The arrow leads to a black pawn', now: (g) => g.ride === null, learned: (g) => g.rivals.some((r) => r.burst > 0) },
-  { keys: 'Ride at a ramp, and press Space at its edge', touch: 'Ride at a ramp, and tap Jump at its edge', now: (g) => g.ride !== null, learned: (g) => (g.ride?.air ?? 0) > 0.8 },
+/** Short lessons, one at a time, each at the moment when it helps: the text, when it helps, and when it is learned. */
+const LESSONS: { text: (g: Game) => Record<Hand, string>; now: (g: Game) => boolean; learned: (g: Game) => boolean }[] = [
+  {
+    text: ({ keys }) => ({ keys: `Walk with ${keys.walk}, or click a square`, touch: 'Walk with the stick, or tap a square', pad: 'Walk with the left stick' }),
+    now: () => true, learned: (g) => g.walked > 4 || g.ride !== null,
+  },
+  {
+    text: () => ({ keys: 'Drag to look around', touch: 'Drag to look around', pad: 'Look around with the right stick' }),
+    now: (g) => g.ride === null, learned: (g) => g.lastDrag > 0,
+  },
+  {
+    text: () => ({ keys: 'The arrow leads to a black pawn', touch: 'The arrow leads to a black pawn', pad: 'The arrow leads to a black pawn' }),
+    now: (g) => g.ride === null, learned: (g) => g.rivals.some((r) => r.burst > 0),
+  },
+  {
+    text: ({ keys, feel }) => {
+      const jump = (button: string): string => `Ride at a ramp, and press ${button} at its edge`;
+      return { keys: jump(keys.name('strike')), touch: 'Ride at a ramp, and tap Jump at its edge', pad: jump(feel.pad.name(PAD.south)) };
+    },
+    now: (g) => g.ride !== null, learned: (g) => (g.ride?.air ?? 0) > 0.8,
+  },
 ];
-
-/** True for a player who has fingers on the screen and no mouse. */
-const FINGERS = matchMedia('(pointer: coarse)').matches;
 
 /** A black pawn and the seconds since its capture; 0 while it stands. */
 type Rival = { walker: StreetWalker; burst: number };
@@ -63,6 +88,9 @@ export type Hud = {
   turn: number;
   /** Lesson for this moment, or nothing. */
   lesson: string;
+  /** What the player holds, and the key or the button that uses the thing in reach. */
+  hand: Hand;
+  useKey: string;
   /** Part of the city that is ready, from 0 to 1. */
   ready: number;
   /** Number of players in this world, or 0 without a relay. */
@@ -72,6 +100,9 @@ export type Hud = {
   /** Hour of the city as text, in steps of ten minutes. */
   clock: string;
 };
+
+/** True if a stick is at its upper end. */
+const forwardMost = (...sticks: { y: number }[]): boolean => sticks.some(({ y }) => y > 0.95);
 
 /** Hour of the day as a clock shows it, in steps of ten minutes. */
 const clockText = (hour: number): string => `${Math.floor(hour)}:${Math.floor((hour % 1) * 6)}0`;
@@ -95,7 +126,13 @@ export class Game {
   lastDrag = -10;
   ride: Ride | null = null;
   readonly rides = STATIONS.map((s) => new Ride(s));
-  readonly held = new Set<string>();
+  readonly keys = new Keys();
+  /** Actions whose keys are down. */
+  readonly held = new Set<Action>();
+  /** Starts with the fingers on a screen without a mouse. */
+  private hand: Hand = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+  /** Hears the orders about the window, which the page does. */
+  onOrder: (order: Order) => void = () => {};
   /** Touch stick: right and forward, from -1 to 1. */
   readonly stick = { x: 0, y: 0 };
   /** Orders that wait for the next frame, or for the end of the blow that is under way. */
@@ -146,6 +183,7 @@ export class Game {
   /** Advances the player for one frame. */
   step(dt: number): void {
     this.link.send(() => this.stance());
+    this.readPad(dt);
     if (this.open) this.sky.step(dt);
     for (const rival of this.rivals) if (rival.burst) rival.burst += dt;
     if (this.ride) this.drive(this.ride, dt);
@@ -187,7 +225,7 @@ export class Game {
     return {
       captured: this.rivals.filter((r) => r.burst > 0).length,
       near: near instanceof Ride ? near.kind : near, riding: this.ride?.kind ?? null, hint, turn,
-      lesson: lesson ? (FINGERS ? lesson.touch : lesson.keys) : '',
+      lesson: lesson?.text(this)[this.hand] ?? '', hand: this.hand, useKey: this.hand === 'pad' ? this.feel.pad.name(PAD.west) : this.keys.name('use'),
       ready: this.city.ready, players: this.link.live ? this.link.guests.count + 1 : 0,
       chess: this.playing ? this.match.status : null, clock: clockText(this.sky.hour),
     };
@@ -218,11 +256,42 @@ export class Game {
     else if (near) this.mount(near);
   }
 
-  /** Swings the sword on foot, or jumps on a ride. */
+  /** Swings the sword on foot, jumps on a ride, or chooses a square on the chessboard. */
   strikeOrHop(): void {
-    if (this.ride) this.hop = true;
+    if (this.playing) this.match.pick();
+    else if (this.ride) this.hop = true;
     else if (this.swing) this.again = true;
-    else if (!this.playing) this.draw();
+    else this.draw();
+  }
+
+  /** Does what the player orders with a key or a button. */
+  order(order: Order): void {
+    const way = order === 'options' ? undefined : WAYS[order];
+    if (way) {
+      if (this.playing) this.match.steer(...way);
+    } else if (order === 'strike') this.strikeOrHop();
+    else if (order === 'use') this.use();
+    else if (order !== 'run') this.onOrder(order);
+  }
+
+  /** Takes the orders of the controller. A window of the page gets them first. */
+  private readPad(dt: number): void {
+    const { pad } = this.feel;
+    const pressed = pad.poll();
+    if (pressed.length || Math.hypot(pad.move.x, pad.move.y) > 0) this.hand = 'pad';
+    for (const button of pressed) {
+      if (!guide(button) && button in BUTTONS) this.order(BUTTONS[button]);
+    }
+    if (!(pad.look.x || pad.look.y)) return;
+    this.look(pad.look.x * LOOK[0] * dt, -pad.look.y * LOOK[1] * dt);
+  }
+
+  /** Turns the camera by angles to the right and down. */
+  private look(right: number, down: number): void {
+    if (this.flat > 0.5 || this.playing) return;
+    this.yaw -= right;
+    this.pitch = Math.max(-0.12, Math.min(1.2, this.pitch + down));
+    this.lastDrag = performance.now() / 1000;
   }
 
   /** Starts a blow of the sword. */
@@ -288,16 +357,19 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       // A dialog keeps its keys, and a button keeps those that press it.
       const at = e.target as Element;
-      if (e.metaKey || e.ctrlKey || document.querySelector('dialog, [role=dialog]') || (at.closest('button') && ['Space', 'Enter'].includes(e.code))) return;
-      if (!e.repeat && e.code === 'Space') this.strikeOrHop();
-      if (!e.repeat && e.code === 'KeyE') this.use();
-      this.held.add(e.code);
-      if (e.code in KEYS || e.code === 'Space') e.preventDefault();
+      if (e.metaKey || e.ctrlKey || covered() || (at.closest('button') && ['Space', 'Enter'].includes(e.code))) return;
+      this.hand = 'keys';
+      this.keys.learn(e.code, e.key);
+      const action = this.keys.action(e.code);
+      if (!action) return;
+      e.preventDefault();
+      if (!e.repeat) this.order(action);
+      this.held.add(action);
     });
     window.addEventListener('keyup', (e) => {
       // A Mac does not tell which keys went up while Command was down.
       if (e.key === 'Meta') this.held.clear();
-      this.held.delete(e.code);
+      this.held.delete(this.keys.action(e.code)!);
     });
     // After a click, the keys belong to the game again; the detail is 0 for a button that a key pressed.
     window.addEventListener('click', (e) => {
@@ -308,6 +380,7 @@ export class Game {
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', (e) => {
       if (drag) return;
+      this.hand = e.pointerType === 'touch' ? 'touch' : 'keys';
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
       canvas.setPointerCapture(e.pointerId);
     });
@@ -316,10 +389,7 @@ export class Game {
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
       drag = { ...drag, x: e.clientX, y: e.clientY, moved: drag.moved + Math.abs(dx) + Math.abs(dy) };
-      if (drag.moved < 6 || this.flat > 0.5 || this.playing) return;
-      this.yaw -= dx * 0.005;
-      this.pitch = Math.max(-0.12, Math.min(1.2, this.pitch + dy * 0.004));
-      this.lastDrag = performance.now() / 1000;
+      if (drag.moved >= 6) this.look(dx * 0.005, dy * 0.004);
     });
     canvas.addEventListener('pointercancel', () => { drag = null; });
     canvas.addEventListener('pointerup', (e) => {
@@ -340,21 +410,25 @@ export class Game {
     }, { passive: false });
   }
 
-  /** Movement orders from the keys and the stick, as right and forward. */
+  /** Movement orders from the keys, the stick and the controller, as right and forward. */
   private wish(): [number, number] {
-    let right = this.stick.x;
-    let forward = this.stick.y;
-    for (const [key, [r, f]] of Object.entries(KEYS)) {
-      if (!this.held.has(key)) continue;
+    if (covered()) return [0, 0];
+    const { pad } = this.feel;
+    let right = this.stick.x + pad.move.x;
+    let forward = this.stick.y + pad.move.y + pad.gas;
+    const buttons = Object.keys(BUTTONS).map(Number).filter((button) => pad.holds(button)).map((button) => BUTTONS[button]);
+    for (const order of new Set([...this.held, ...buttons])) {
+      const [r, f] = (order !== 'options' && WAYS[order]) || [0, 0];
       right += r;
       forward += f;
     }
     return [Math.max(-1, Math.min(1, right)), Math.max(-1, Math.min(1, forward))];
   }
 
-  /** True while the run key is down, or the stick is at its end on foot. */
+  /** True while the run key is down, or a stick is at its end on foot. */
   private hurry(): boolean {
-    return this.held.has('ShiftLeft') || this.held.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.95;
+    const { pad } = this.feel;
+    return this.held.has('run') || pad.holds(PAD.leftStick) || [this.stick, pad.move].some(({ x, y }) => Math.hypot(x, y) > 0.95);
   }
 
   /** Thing that the player can use from here: the nearest ride in reach, or else the chessboard. */
@@ -406,9 +480,10 @@ export class Game {
   /** Advances the ride under the hero. */
   private drive(ride: Ride, dt: number): void {
     const [steer, gas] = this.wish();
-    const boost = this.held.has('ShiftLeft') || this.held.has('ShiftRight') || this.stick.y > 0.95;
+    // The end of a stick makes a horse gallop, but it lifts no wheel of a bike.
+    const boost = this.held.has('run') || this.feel.pad.holds(PAD.leftStick) || (ride.kind === 'horse' && forwardMost(this.stick, this.feel.pad.move));
     const hoofs = Math.floor(ride.travelled / 1.3);
-    ride.step({ gas, steer, hop: this.hop, boost: boost && (ride.kind === 'horse' || !this.stick.y) }, dt, (p) => this.collide(p, 0.8, ride.air === 0));
+    ride.step({ gas, steer, hop: this.hop, boost }, dt, (p) => this.collide(p, 0.8, ride.air === 0));
     if (ride.leapt) this.feel.hop();
     if (ride.impact > 2) this.feel.land(ride.impact);
     if (ride.kind === 'bike') this.feel.sound.engine(Math.abs(ride.speed));

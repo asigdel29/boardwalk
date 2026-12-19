@@ -2,13 +2,14 @@
 import { inject } from '@vercel/analytics';
 import { injectSpeedInsights } from '@vercel/speed-insights';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { PointerEvent } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { centre } from './city';
 import { City } from './cityMesh';
 import { Dialog, Help, Question } from './Dialogs';
 import { Game, RIVALS, START } from './game';
-import type { Hud } from './game';
+import type { Hud, Order } from './game';
+import { KeysPage } from './KeysPage';
 import { Match } from './match';
 import { Menu } from './Menu';
 import type { Page } from './Menu';
@@ -23,6 +24,9 @@ import { answer, asks, lastAnswer, noted } from './visitor';
 
 /** Rows of the picture with big pixels. */
 const CHUNKY = 450;
+
+/** Dialog that is open. */
+type Open = Page | 'keys' | null;
 
 /** Names of the things in reach, as the button shows them. */
 const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess' };
@@ -70,18 +74,61 @@ function Stick() {
   );
 }
 
+/** Dialog over the city: the options, the keys, the help or the end of the hunt. */
+function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: ReactNode; onOpen: (open: Open) => void }) {
+  const close = (): void => onOpen(null);
+  if (open === 'keys') return <KeysPage keys={game.keys} onDone={() => onOpen('options')} />;
+  if (open === 'help') return <Help game={game} hand={hud.hand} onDone={close} />;
+  if (open === 'options') {
+    return (
+      <Dialog side title="Options" done="Done" onDone={close}>
+        <SkyChoice sky={game.sky} />
+        {options}
+        {hud.hand !== 'touch' && <button type="button" className="plain" onClick={() => onOpen('keys')}>Keys...</button>}
+      </Dialog>
+    );
+  }
+  if (hud.captured < RIVALS) return null;
+  return (
+    <Dialog title="Board cleared" done="Play again" onDone={() => game.restart()}>
+      <p>You took all {RIVALS} black pawns.</p>
+    </Dialog>
+  );
+}
+
+/** Controls over the picture: the stick, the two buttons, and the line about the game of chess. */
+function Controls({ hud: { chess, near, riding, useKey } }: { hud: Hud }) {
+  const onFoot = near && USE[near];
+  const use = chess !== null ? 'Leave board' : riding ? 'Get off' : onFoot;
+  return (
+    <>
+      {chess === null ? <Stick /> : (
+        <p className="status" role="status">
+          {chess}
+          <button type="button" onClick={() => game.match.reset()}>New game</button>
+        </p>
+      )}
+      <div className="pad">
+        {use && <button type="button" onClick={() => game.use()}>{use} <kbd>{useKey}</kbd></button>}
+        {chess === null && <button type="button" className="touch" onPointerDown={() => game.strikeOrHop()}>{riding ? 'Jump' : 'Sword'}</button>}
+      </div>
+    </>
+  );
+}
+
 function App({ paper }: { paper: Paper }) {
   const [iso, setIso] = useState(false);
   const [fine, setFine] = useState(true);
   const [shut, setShut] = useState(true);
-  const [open, setOpen] = useState<Page | null>(null);
+  const [open, setOpen] = useState<Open>(null);
   const [hud, setHud] = useState<Hud>(() => game.hud());
   const [broken, setBroken] = useState(false);
   const [sound, setSound] = useState(game.feel.sound.on);
   const [given, setGiven] = useState(lastAnswer);
   const stage = useRef<HTMLElement>(null);
   useWindowHeight();
-  const won = hud.captured === RIVALS;
+  // With a controller, the focus always has a frame.
+  document.body.dataset.hand = hud.hand;
   game.iso = iso;
   picture.scale = devicePixelRatio / blockFor(fine ? FINE : CHUNKY);
 
@@ -115,62 +162,42 @@ function App({ paper }: { paper: Paper }) {
       // A yes from the last visit still counts; the server makes the cookie new.
       if (asks && lastAnswer() === 'yes') answer('yes').catch(report);
     });
-  }, []);
-  useEffect(() => {
     const press = (e: KeyboardEvent): void => {
-      if (e.repeat || e.metaKey || e.ctrlKey) return;
-      if (e.code === 'KeyI') setIso((on) => !on);
-      if (e.code === 'KeyP') setFine((on) => !on);
-      if (e.code === 'KeyM') hear(!game.feel.sound.on);
       if (e.code === 'Escape') setOpen(null);
     };
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
   }, []);
 
+  const orders: Partial<Record<Order, () => void>> = {
+    iso: () => setIso(!iso), pixels: () => setFine(!fine), sound: () => hear(!sound), options: () => setOpen('options'),
+  };
+  game.onOrder = (order) => orders[order]?.();
   const commands = [
-    { name: 'Isometric', key: 'I', on: iso, run: () => setIso(!iso) },
-    { name: 'Big pixels', key: 'P', on: !fine, run: () => setFine(!fine) },
+    { name: 'Isometric', key: game.keys.name('iso'), on: iso, run: orders.iso! },
+    { name: 'Big pixels', key: game.keys.name('pixels'), on: !fine, run: orders.pixels! },
   ];
-  const use = hud.chess !== null ? 'Leave board' : hud.riding ? 'Get off' : hud.near && USE[hud.near];
+  const options = (
+    <>
+      <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> Sound</label>
+      {asks && given && (
+        <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => decide(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>
+      )}
+    </>
+  );
   return (
     <>
       <Menu hud={hud} view={commands} open={open} onOpen={(page) => setOpen(open === page ? null : page)} />
       <main ref={stage} />
-      {hud.chess !== null && (
-        <p className="status" role="status">
-          {hud.chess}
-          <button type="button" onClick={() => game.match.reset()}>New game</button>
-        </p>
-      )}
-      {hud.chess === null && <Stick />}
-      <div className="pad">
-        {use && <button type="button" onClick={() => game.use()}>{use} <kbd>E</kbd></button>}
-        {hud.chess === null && <button type="button" className="touch" onPointerDown={() => game.strikeOrHop()}>{hud.riding ? 'Jump' : 'Sword'}</button>}
-      </div>
+      <Controls hud={hud} />
       {asks && !shut && !given
         ? <Question onAnswer={decide} />
         : !shut && hud.lesson && <p className="question" role="status">{hud.lesson}</p>}
-      {broken && (
+      {broken ? (
         <Dialog title="The picture stopped" done="Try again" onDone={() => location.reload()}>
           <p>The graphics processor of this device is not available to the page.</p>
         </Dialog>
-      )}
-      {open === 'options' && (
-        <Dialog side title="Options" done="Done" onDone={() => setOpen(null)}>
-          <SkyChoice sky={game.sky} />
-          <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> Sound</label>
-          {asks && given && (
-            <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => decide(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>
-          )}
-        </Dialog>
-      )}
-      {open === 'help' && <Help onDone={() => setOpen(null)} />}
-      {won && !open && (
-        <Dialog title="Board cleared" done="Play again" onDone={() => game.restart()}>
-          <p>You took all {RIVALS} black pawns.</p>
-        </Dialog>
-      )}
+      ) : <Pages open={open} hud={hud} options={options} onOpen={setOpen} />}
     </>
   );
 }

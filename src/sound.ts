@@ -1,26 +1,15 @@
 // Sounds with one bit, like the picture: square waves and noise that the page makes itself, so there are no sound files.
 
+import { recall, remember } from './store';
+
 /** Loudness of everything. */
 const LOUD = 0.35;
-
-/** Name of the choice of the player in the storage of the browser. */
-const CHOICE = 'sound';
-
-/** Reads the choice, or keeps a new one. A browser may refuse the storage; the choice then lasts until the page closes. */
-function choice(next?: string): string | null {
-  try {
-    if (next) localStorage.setItem(CHOICE, next);
-    return localStorage.getItem(CHOICE);
-  } catch {
-    return null;
-  }
-}
 
 export class Sound {
   private context: AudioContext | null = null;
   private out: GainNode | null = null;
   private motor: { wave: OscillatorNode; gain: GainNode } | null = null;
-  private wanted = choice() !== 'off';
+  private wanted = recall('sound', true);
 
   /** True if the player wants to hear the game. */
   get on(): boolean {
@@ -29,7 +18,7 @@ export class Sound {
 
   set on(wanted: boolean) {
     this.wanted = wanted;
-    choice(wanted ? 'on' : 'off');
+    remember('sound', wanted);
     this.out?.gain.setTargetAtTime(wanted ? LOUD : 0, this.context!.currentTime, 0.02);
   }
 
