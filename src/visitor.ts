@@ -13,25 +13,41 @@ let follow: ((hud: Hud) => void) | null = null;
 /** True if this build records visits at all. */
 export const asks = Boolean(KEY);
 
-/** Reads the answer that the visitor gave before. */
+/** Value of the cookie: the number of a visitor who said yes, or the word "no". */
+const kept = (): string | undefined => /(?:^|; )visitor=([0-9a-f-]{36}|no)/.exec(document.cookie)?.[1];
+
+/** Reads the answer that the visitor gave before. A browser with Global Privacy Control says no at each visit. */
 export function lastAnswer(): Answer {
-  const given = /(?:^|; )consent=(yes|no)/.exec(document.cookie)?.[1] as Answer;
-  return given ?? ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl ? 'no' : null);
+  if ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl) return 'no';
+  const value = kept();
+  return value ? (value === 'no' ? 'no' : 'yes') : null;
 }
 
-/** Work on the last answer. The next one waits for it, so that the newest answer always has the last word. */
+/** Newest answer, and the work on the answers one after the other. */
+let newest: Answer = null;
 let work: Promise<void> = Promise.resolve();
 
 /** Keeps the answer, and starts or ends the recording. The game goes on if this fails. */
-export const answer = (given: 'yes' | 'no'): Promise<void> => (work = work.catch(() => {}).then(() => keep(given)));
+export function answer(given: 'yes' | 'no'): Promise<void> {
+  newest = given;
+  return (work = work.catch(() => {}).then(() => keep(given)));
+}
 
 /** Does the work for one answer. */
 async function keep(given: 'yes' | 'no'): Promise<void> {
-  const reply = await fetch(`/api/consent?answer=${given}`, { method: 'POST' });
-  if (!reply.ok) throw new Error(`The answer was not kept: ${reply.status}`);
-  if (given === 'yes' && KEY && !follow) follow = (await import('./telemetry')).record(KEY, await reply.text());
-  // The recorder writes nothing to the device, so a new page is a clean start.
-  if (given === 'no' && follow) location.reload();
+  // A no counts at once, also without a connection. The server then makes the cookie last longer.
+  if (given === 'no') document.cookie = 'visitor=no; path=/; max-age=15552000; secure; samesite=lax';
+  try {
+    const reply = await fetch(`/api/consent?answer=${given}`, { method: 'POST', signal: AbortSignal.timeout(5000) });
+    if (!reply.ok) throw new Error(`The answer was not kept: ${reply.status}`);
+    if (given === 'no' || !KEY || follow) return;
+    const { record } = await import('./telemetry');
+    // The visitor may have said no in the meantime.
+    if (newest === 'yes') follow = record(KEY, kept());
+  } finally {
+    // The recorder writes nothing to the device, so a new page is a clean start.
+    if (given === 'no' && follow) location.reload();
+  }
 }
 
 /** Takes note of the state of the game. */

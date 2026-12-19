@@ -3,20 +3,15 @@
 
 declare const process: { env: Record<string, string | undefined> };
 
-/** Largest report in bytes. */
-const SIZE = 8000;
-
-/** Longest text in each field of a report. */
+/** Longest text in each field of a report; the rest of a field is not kept. */
 const FIELDS = { name: 100, message: 500, stack: 4000, version: 40 };
 
 /** Takes the report of one error. */
 export async function POST(request: Request): Promise<Response> {
   if (request.headers.get('sec-fetch-site') !== 'same-origin') return new Response(null, { status: 403 });
-  const text = await request.text();
-  if (text.length > SIZE) return new Response(null, { status: 413 });
   let sent: Record<string, unknown>;
   try {
-    sent = Object(JSON.parse(text));
+    sent = Object(await request.json());
   } catch {
     return new Response(null, { status: 400 });
   }

@@ -159,7 +159,10 @@ async function open(relay: string): Promise<WebTransport> {
   }
   const session = new WebTransport(`${relay}/world`, options);
   session.closed.catch(() => {});
+  // Some networks drop these packets without a word, and not every browser gives up by itself.
+  const late = setTimeout(() => session.close(), SILENCE);
   await session.ready;
+  clearTimeout(late);
   return session;
 }
 
@@ -180,14 +183,16 @@ export class Link {
   private sequence = 0;
   private sent = 0;
   private wait = RETRY[0];
+  /** Time for the next try to connect. */
+  private next = 'WebTransport' in globalThis && RELAYS.length ? 0 : Infinity;
 
-  constructor() {
-    if ('WebTransport' in globalThis && RELAYS.length) void this.connect();
-  }
-
-  /** Sends the stance of this player, if the time for the next packet has come. */
+  /**
+   * Sends the stance of this player, if the time for the next packet has come, and connects when there is no connection.
+   * Only a page that draws calls this. A page that is hidden or broken thus takes no place in a world.
+   */
   send(stance: () => Stance): void {
     const now = performance.now();
+    if (now >= this.next) void this.connect();
     if (!this.writer || now - this.sent < BEAT - 4) return;
     this.sent = now;
     // A datagram that does not leave now has no value later.
@@ -197,8 +202,7 @@ export class Link {
   /** Reads snapshots from the nearest relay until the end of the connection, and then plans the next try. */
   private async connect(): Promise<void> {
     let quiet = 0;
-    // A page in the background sends nothing, so the relay would throw it out again and again.
-    if (document.hidden) await new Promise((seen) => { document.addEventListener('visibilitychange', seen, { once: true }); });
+    this.next = Infinity;
     try {
       const session = await nearest();
       // Safari has only the newer name of the two.
@@ -222,7 +226,7 @@ export class Link {
     this.writer = null;
     this.live = false;
     this.guests.clear();
-    setTimeout(() => void this.connect(), this.wait);
+    this.next = performance.now() + this.wait;
     this.wait = Math.min(RETRY[1], this.wait * 2);
   }
 }

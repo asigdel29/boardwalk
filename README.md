@@ -91,11 +91,12 @@ In the PostHog project, switch on the recording of visits, and switch on the set
 
 ## Privacy
 
-- The page asks before it records a visit. Before a yes, it loads nothing from PostHog and sets no cookie.
-- A yes sets the cookie `__Host-visitor`. It has a random number for a later version of the site that remembers its visitors. Scripts cannot read it.
-- A no or a yes is in the cookie `consent` for half a year. The player can change the answer in Help.
-- A browser with Global Privacy Control gives a no without a question.
-- Reports of errors have no data about the visitor.
+- The page asks before it records a visit. Before a yes, it gets no code of PostHog and sends nothing to it.
+- The site has one cookie with the name `visitor`. It does not exist before an answer. It stays for half a year, and the player can change the answer in Help.
+- After a yes, the cookie has a random number. PostHog gets this number, so that it can connect the visits of one person. A later version of the site can use it to remember its visitors.
+- After a no, the cookie has only the word `no`.
+- A browser with Global Privacy Control gives a no at each visit, without a question.
+- The error log has no data about the visitor, so it also works without a yes. The server of the site sends a copy to PostHog if `VITE_POSTHOG_KEY` is there.
 
 ## Credits
 
