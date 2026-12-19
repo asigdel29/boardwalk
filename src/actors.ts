@@ -157,7 +157,7 @@ function car(k: Kit, black: boolean, van: boolean): void {
       k.round([x * 1.24, 0.4, z], 0.07, 0.06, 'x', P.plain, 0.02, 8);
     }
     k.ball([x * 0.72, 0.95, 2.02], 0.2, P.steel, coat, 1, 12);
-    k.round([x * 0.72, 0.95, 2.2], 0.15, 0.06, 'z', P.plain, 1, 14);
+    k.round([x * 0.72, 0.95, 2.2], 0.15, 0.06, 'z', P.lantern, 1, 14);
     k.round([x * 0.8, 0.72, -2.16], 0.09, 0.06, 'z', P.plain, trim, 8);
   }
   // Radiator, bumpers, windscreens, number plate and roof sign. The rounded edge makes the body 0.08 larger.
@@ -179,7 +179,7 @@ function car(k: Kit, black: boolean, van: boolean): void {
 export class Traffic {
   /** Scene node that holds the car groups. */
   readonly node = new Object3D();
-  private readonly cars = streetTiles(40, 5).map((tile) => new StreetWalker(tile, 7, 1.7));
+  readonly cars = streetTiles(40, 5).map((tile) => new StreetWalker(tile, 7, 1.7));
   /** Four models: white taxi, black taxi, white van, black van. */
   private readonly meshes = [0, 1, 2, 3].map((i) => instances(solid((k) => car(k, i % 2 === 1, i > 1)), 10));
   private readonly matrix = new Matrix4();

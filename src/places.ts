@@ -33,7 +33,8 @@ function floodlight(k: Kit, x: number, z: number, height: number): void {
       k.beam([x - s * 0.33, i * 1.2, z + 0.3], [x + s * 0.3, (i + 1) * 1.2, z + 0.3], 0.03, P.plain, 0.02, 4);
     }
     k.box([x, height, z], [2.6, 1.6, 0.3], P.plain, 0.02);
-    for (let i = 0; i < 8; i++) k.round([x - 0.95 + (i % 4) * 0.63, height + 0.45 + Math.floor(i / 4) * 0.7, z + 0.2], 0.24, 0.16, 'z', P.plain, 1, 10);
+    for (let i = 0; i < 8; i++) k.round([x - 0.95 + (i % 4) * 0.63, height + 0.45 + Math.floor(i / 4) * 0.7, z + 0.2], 0.24, 0.16, 'z', P.lantern, 1, 10);
+    k.light(x, z + 6, 24);
   });
 }
 

@@ -6,15 +6,19 @@ import type { PointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { centre } from './city';
 import { City } from './cityMesh';
+import { Dialog, Help, Question } from './Dialogs';
 import { Game, RIVALS, START } from './game';
 import type { Hud } from './game';
 import { Match } from './match';
+import { Menu } from './Menu';
+import type { Page } from './Menu';
 import { FINE, blockFor } from './paper';
 import type { Paper } from './paper';
 import { Picture } from './picture';
 import { report } from './report';
+import { view } from './shade';
 import { drawSigns } from './signs';
-import { view } from './surface';
+import { SkyChoice } from './SkyChoice';
 import { answer, asks, lastAnswer, noted } from './visitor';
 
 /** Rows of the picture with big pixels. */
@@ -66,29 +70,11 @@ function Stick() {
   );
 }
 
-/** Question about cookies. Both answers are equally easy to give. */
-function Question({ onAnswer }: { onAnswer: (given: 'yes' | 'no') => void }) {
-  return (
-    <section className="question" aria-label="Cookies">
-      <p>May this city remember you with a cookie and record your visit?</p>
-      <details>
-        <summary>Details</summary>
-        <p>
-          A yes sets a cookie with a random number for half a year. PostHog then gets this number, your clicks, your moves in the game and a small film of the picture.
-          With a no, the cookie has only the no. The site then counts visits, loading times and errors, but not who you are. You can change your answer in Help.
-        </p>
-      </details>
-      <button type="button" onClick={() => onAnswer('no')}>No</button>
-      <button type="button" onClick={() => onAnswer('yes')}>Yes</button>
-    </section>
-  );
-}
-
 function App({ paper }: { paper: Paper }) {
   const [iso, setIso] = useState(false);
   const [fine, setFine] = useState(true);
   const [shut, setShut] = useState(true);
-  const [help, setHelp] = useState(false);
+  const [open, setOpen] = useState<Page | null>(null);
   const [hud, setHud] = useState<Hud>(() => game.hud());
   const [broken, setBroken] = useState(false);
   const [sound, setSound] = useState(game.feel.sound.on);
@@ -136,24 +122,20 @@ function App({ paper }: { paper: Paper }) {
       if (e.code === 'KeyI') setIso((on) => !on);
       if (e.code === 'KeyP') setFine((on) => !on);
       if (e.code === 'KeyM') hear(!game.feel.sound.on);
-      if (e.code === 'Escape') setHelp(false);
+      if (e.code === 'Escape') setOpen(null);
     };
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
   }, []);
 
+  const commands = [
+    { name: 'Isometric', key: 'I', on: iso, run: () => setIso(!iso) },
+    { name: 'Big pixels', key: 'P', on: !fine, run: () => setFine(!fine) },
+  ];
   const use = hud.chess !== null ? 'Leave board' : hud.riding ? 'Get off' : hud.near && USE[hud.near];
   return (
     <>
-      <nav className="menu" aria-label="Menu">
-        <strong>Untitled</strong>
-        <button type="button" aria-pressed={iso} onClick={() => setIso(!iso)}>Isometric</button>
-        <button type="button" aria-pressed={!fine} onClick={() => setFine(!fine)}>Big pixels</button>
-        <button type="button" aria-pressed={help} onClick={() => setHelp(!help)}>Help</button>
-        {hud.hint && <span className="hint">{hud.hint} <i style={{ rotate: `${hud.turn * 22.5}deg` }} /></span>}
-        {hud.players > 0 && <span className="players">Players {hud.players}</span>}
-        <output aria-label="Captured pawns">{hud.captured}/{RIVALS}</output>
-      </nav>
+      <Menu hud={hud} view={commands} open={open} onOpen={(page) => setOpen(open === page ? null : page)} />
       <main ref={stage} />
       {hud.chess !== null && (
         <p className="status" role="status">
@@ -170,36 +152,24 @@ function App({ paper }: { paper: Paper }) {
         ? <Question onAnswer={decide} />
         : !shut && hud.lesson && <p className="question" role="status">{hud.lesson}</p>}
       {broken && (
-        <dialog open className="alert" aria-labelledby="broken-title">
-          <h1 id="broken-title">The picture stopped</h1>
+        <Dialog title="The picture stopped" done="Try again" onDone={() => location.reload()}>
           <p>The graphics processor of this device is not available to the page.</p>
-          <button type="button" autoFocus onClick={() => location.reload()}>Try again</button>
-        </dialog>
+        </Dialog>
       )}
-      {help && (
-        <dialog open className="alert" aria-labelledby="help-title">
-          <h1 id="help-title">White to move</h1>
-          <p>Tap a square to walk there. Tap a black pawn to attack it, or a horse or a bike to ride it. Drag to look around.</p>
-          <dl>
-            <dt>W A S D</dt><dd>walk or steer</dd>
-            <dt>Shift</dt><dd>run, gallop, wheelie</dd>
-            <dt>Space</dt><dd>sword, or jump on a ride</dd>
-            <dt>E</dt><dd>ride, get off, play chess</dd>
-            <dt>I, P, M</dt><dd>isometric view, big pixels, sound</dd>
-          </dl>
-          <label><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> Sound</label>
+      {open === 'options' && (
+        <Dialog side title="Options" done="Done" onDone={() => setOpen(null)}>
+          <SkyChoice sky={game.sky} />
+          <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => hear(e.target.checked)} /> Sound</label>
           {asks && given && (
-            <label><input type="checkbox" checked={given === 'yes'} onChange={(e) => decide(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>
+            <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => decide(e.target.checked ? 'yes' : 'no')} /> Cookies and recording</label>
           )}
-          <button type="button" autoFocus onClick={() => setHelp(false)}>Play</button>
-        </dialog>
+        </Dialog>
       )}
-      {won && !help && (
-        <dialog open className="alert" aria-labelledby="won-title">
-          <h1 id="won-title">Board cleared</h1>
+      {open === 'help' && <Help onDone={() => setOpen(null)} />}
+      {won && !open && (
+        <Dialog title="Board cleared" done="Play again" onDone={() => game.restart()}>
           <p>You took all {RIVALS} black pawns.</p>
-          <button type="button" autoFocus onClick={() => game.restart()}>Play again</button>
-        </dialog>
+        </Dialog>
       )}
     </>
   );

@@ -1,0 +1,34 @@
+// The choices of the player about the hour and the weather, for the dialog "Options".
+import { useState } from 'react';
+import { WEATHERS } from './sky';
+import type { Sky, Weather } from './sky';
+
+/** Names of the kinds of weather. */
+const SKIES: Record<Weather, string> = { clear: 'Clear', rain: 'Rain', storm: 'Storm', snow: 'Snow', fog: 'Fog' };
+
+/** Hour and weather of the city. The clock stands still after the player sets it, until the player starts it again. */
+export function SkyChoice({ sky }: { sky: Sky }) {
+  // The sky changes by itself too, so the fields read it at each drawing.
+  const [, redraw] = useState(0);
+  const set = (change: () => void): void => {
+    change();
+    redraw((n) => n + 1);
+  };
+  return (
+    <>
+      <label>
+        Hour
+        <input type="range" min="0" max="23.9" step="0.1" value={sky.hour} aria-valuetext={`${Math.floor(sky.hour)} h`}
+          onChange={(e) => set(() => { sky.hour = Number(e.target.value); sky.runs = false; })} />
+      </label>
+      <label>
+        Weather
+        <select value={sky.choice ?? ''} onChange={(e) => set(() => sky.choose((e.target.value || null) as Weather | null, true))}>
+          <option value="">As it comes</option>
+          {WEATHERS.map((kind) => <option key={kind} value={kind}>{SKIES[kind]}</option>)}
+        </select>
+      </label>
+      <label className="tick"><input type="checkbox" checked={sky.runs} onChange={(e) => set(() => { sky.runs = e.target.checked; })} /> The clock runs</label>
+    </>
+  );
+}

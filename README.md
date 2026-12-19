@@ -38,6 +38,8 @@ Other players are in the same city. Nobody needs an account. The game also works
 - Take the eight black pawns that walk on the streets.
 - Walk to the chess square and play white. The pieces walk and fight for their squares.
 - Meet other players. One world holds 40 guests.
+- Stay for the evening. A day has 12 minutes, with rain, storm, snow and fog. The lamps and the windows shine at night.
+- Set the hour and the weather, if you do not want to wait.
 - Change to the isometric view of the full city.
 - Play with a mouse and keys, or with fingers on a phone.
 
@@ -130,7 +132,8 @@ flowchart LR
 | Drag, wheel | Drag | Look around, zoom |
 | Click | Tap | Go there, attack a pawn, or ride |
 | I, P | Menu | Isometric view, large pixels |
-| M | Help | Sound on or off |
+| M | Options | Sound on or off |
+| | Options | Set the hour and the weather |
 
 Add `?at=x,y,angle` to the address to start at a different place. The units are tiles and degrees.
 
@@ -151,7 +154,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 
 | Command | Content |
 | --- | --- |
-| `npm test` | Map, rides, chess, paper, network, relay and site functions. |
+| `npm test` | Map, sky, rides, chess, paper, network, relay and site functions. |
 | `npm run build` | Types of all files, and the production files. |
 | `sh scripts/gate.sh` | All tests, the size limit, the code quality numbers and the factory declaration. |
 | `sh scripts/gate.sh origin/main` | The same, and the comparison with the base. CI does the same for each pull request. |
@@ -174,7 +177,7 @@ untitled-game/
 ## Privacy
 
 - The page asks before it records a visit. Before a yes, it gets no code of PostHog and sends nothing to it.
-- The site has one cookie with the name `visitor`. It does not exist before an answer. It stays for half a year, and the player can change the answer in Help.
+- The site has one cookie with the name `visitor`. It does not exist before an answer. It stays for half a year, and the player can change the answer in Options.
 - After a yes, the cookie has a random number. PostHog gets this number, so that it can connect the visits of one person. A later version of the site can use it to remember its visitors.
 - After a no, the cookie has only the word `no`.
 - The relay knows a page by a random number, which the page forgets when it closes. The relay uses the address of a visitor only to count the guests from one address, and keeps it only during the connection.

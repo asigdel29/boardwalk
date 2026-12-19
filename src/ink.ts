@@ -1,12 +1,15 @@
-// The 1-bit look: the pass that traces ink lines and turns the frame into pure ink and paper.
-import { NearestFilter, RedFormat, RenderPipeline, Vector2, Vector3 } from 'three/webgpu';
+// The 1-bit look: the pass that brings paint and light together, traces ink lines, and turns the frame into pure ink and paper.
+import { NearestFilter, RGFormat, RenderPipeline, Vector2, Vector3 } from 'three/webgpu';
 import type { PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cos, float, floor, fract, max, min, mix, mod, mrt, mx_noise_float, normalView, normalWorld, output, pass, positionView,
-  screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sqrt, step, uniform, vec2, vec3, vec4,
+  Fn, If, abs, atan, attribute, diffuseColor, float, floor, fract, max, min, mix, mod, mrt, mx_noise_float, normalView, normalWorld, output, pass, positionView,
+  screenCoordinate, screenSize, screenUV, select, sign, smoothstep, sqrt, step, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { view } from './surface';
-import type { Node } from './surface';
+import { fall, haze, hazeTone, mirror, ray, rings, sky } from './atmosphere';
+import type { Lamps } from './lamps';
+import { air, cellNoise, view } from './shade';
+import type { Node } from './shade';
+import { SHINE } from './surface';
 
 /** Ordered 2x2 threshold, the seed of the classic dither matrix. */
 const bayer2 = (a: Node): Node => {
@@ -14,28 +17,31 @@ const bayer2 = (a: Node): Node => {
   return fract(f.x.div(2).add(f.y.mul(f.y).mul(0.75)));
 };
 
+/** Light below which the ink lines turn white, because black lines would not show. */
+const GLOOM = 0.36;
+
+/** Height in metres between the water and the land. */
+const SHORE = -0.6;
+
 /** Draws the scene, traces ink lines and reduces the frame to pure black and white. */
 export class InkPass {
   private readonly pipeline: RenderPipeline;
   private readonly anchor = uniform(new Vector2());
   private readonly fadeFrom = uniform(110);
-  /** Yaw and pitch of the view, and its height as an angle. */
-  private readonly yaw = uniform(0);
-  private readonly pitch = uniform(0);
-  private readonly fov = uniform(1);
   /** Middle of the star of a hit in picture pixels, and its size; no size means no star. */
   private readonly hit = uniform(new Vector3());
 
   private readonly canvas: HTMLCanvasElement;
 
-  constructor(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera) {
+  constructor(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, private readonly lamps: Lamps) {
     this.canvas = renderer.domElement;
     const scenePass: Node = pass(scene, camera, { samples: 0, minFilter: NearestFilter, magFilter: NearestFilter });
     const id = attribute('ink', 'vec4').z;
     // Walls that face east or west are shaded with strokes to one side, north and south walls with strokes to the other.
     const stroke = step(0.95, abs(normalWorld.x)).add(step(0.95, abs(normalWorld.z)).mul(2));
     const trace = vec4(normalView.xy, id.add(sign(id).mul(stroke)), positionView.z.negate());
-    scenePass.setMRT(mrt({ output, trace }));
+    // Paint and light stay apart until the ink pass, which knows what lies on the surface and what hangs in the air.
+    scenePass.setMRT(mrt({ output: vec4(diffuseColor.x, output.y, 0, 1), trace }));
     this.pipeline = new RenderPipeline(renderer, this.compose(scenePass));
     this.pipeline.outputColorTransform = false;
   }
@@ -50,9 +56,11 @@ export class InkPass {
     const wrap = (n: number): number => ((Math.round(n) % 8) + 8) % 8;
     this.anchor.value.set(wrap(-yaw * perRadian * (1 - flat)), wrap(pitch * perRadian * (1 - flat)));
     this.fadeFrom.value = 110 + flat * 4000;
-    this.yaw.value = yaw;
-    this.pitch.value = pitch;
-    this.fov.value = fov;
+    view.yaw.value = yaw;
+    view.pitch.value = pitch;
+    view.fov.value = fov;
+    view.turn.value.copy(camera.matrixWorld);
+    view.project.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     view.eye.value.copy(camera.position);
     view.pixel.value = (2 * Math.tan(fov / 2)) / height;
     view.hero.value.copy(flat > 0 ? camera.position : hero).y += 1.4;
@@ -76,25 +84,36 @@ export class InkPass {
     this.pipeline.render();
   }
 
-  /** Engraved sky: ruled lines that close up with height, and clouds that the lines go around. */
-  private sky(at: Node): Node {
-    const aspect = screenSize.x.div(screenSize.y);
-    const azimuth = this.yaw.sub(screenUV.x.sub(0.5).mul(aspect).mul(this.fov));
-    const height = float(0.5).sub(screenUV.y).mul(this.fov).sub(this.pitch).toVar();
-    const bank = (lift: number): Node => {
-      const p = vec3(cos(azimuth).mul(3.4), height.add(lift).mul(10), sin(azimuth).mul(3.4));
-      return mx_noise_float(p).add(mx_noise_float(p.mul(2.7)).mul(0.45)).add(mx_noise_float(p.mul(6.5)).mul(0.2))
-        .sub(smoothstep(0.2, 0.6, height).mul(0.5)).sub(smoothstep(0.07, 0.0, height).mul(0.6)).sub(0.08);
-    };
-    const cloud = bank(0).toVar();
-    const above = bank(0.035).toVar();
-    const gap = mix(mix(float(8), 4, step(0.16, height)), 2, step(0.42, height));
-    const ruled = step(1, mod(at.y, gap));
-    const rim = step(abs(cloud), cloud.fwidth().mul(0.7));
-    // The belly of a cloud has the cloud above it.
-    const belly = step(0.16, above.sub(cloud)).mul(step(mod(at.y.add(at.x), 4), 0.5));
-    const puff = float(1).sub(max(rim, belly));
-    return mix(ruled, puff, step(0, cloud));
+  /**
+   * Covers the ground with what the weather left there: snow, water and puddles. It changes the paint in place,
+   * and returns the mirror image on the surface as its tone and its strength.
+   */
+  private ground(paint: Node, place: Node, up: Node, way: Node, distance: Node, reflect: (bounce: Node) => Node): Node {
+    const shine: Node = vec2(0).toVar();
+    const flat = smoothstep(0.6, 0.85, up).toVar();
+    const land = step(SHORE, place.y).toVar();
+    If(air.cover.greaterThan(0.01).and(flat.greaterThan(0)).and(land.greaterThan(0)), () => {
+      const drifts = mx_noise_float(place.mul(0.4)).mul(0.5).add(mx_noise_float(place.mul(1.7)).mul(0.25)).add(0.5);
+      const prints = step(0.975, cellNoise(floor(place.xz.mul(4)))).mul(step(distance, 40)).mul(0.6);
+      paint.assign(mix(paint, prints.oneMinus(), step(air.cover.mul(1.25).oneMinus(), drifts).mul(step(0.5, flat))));
+    });
+    const soaked = flat.mul(land).mul(step(place.y, 2)).mul(air.wet).toVar();
+    const water = flat.mul(land.oneMinus()).toVar();
+    If(max(soaked, water).greaterThan(0.05), () => {
+      const puddle = smoothstep(0.08, 0.16, mx_noise_float(vec3(place.xz.mul(0.16), 4)).add(soaked.mul(0.2)).sub(0.1)).mul(soaked).toVar();
+      const ring = rings(place, distance).mul(max(puddle, water)).toVar();
+      const swell = mx_noise_float(vec3(place.xz.mul(vec2(0.9, 0.9)), air.wind)).mul(water.mul(0.05).add(0.012)).add(ring.mul(0.05));
+      const seen = reflect(vec3(way.x.add(swell), way.y.negate(), way.z.add(swell)).normalize()).toVar();
+      // The flatter the view, the more a surface sends back (Schlick).
+      const fresnel = way.normalize().y.abs().oneMinus().pow(5).mul(0.96).add(0.04);
+      paint.mulAssign(soaked.mul(0.45).oneMinus());
+      const open = mix(0.06, 0.9, air.day).mul(water.oneMinus());
+      const strength: Node = max(puddle.mul(0.75), soaked.mul(fresnel)).mul(0.9).add(water.mul(seen.y).mul(0.6));
+      const tone: Node = max(mix(open, seen.x, seen.y), ring);
+      const part: Node = min(max(strength, ring), 1);
+      shine.assign(vec2(tone, part));
+    });
+    return shine;
   }
 
   /** Builds the full-screen shader. */
@@ -102,8 +121,8 @@ export class InkPass {
     const colour = scenePass.getTextureNode('output');
     const trace = scenePass.getTextureNode('trace');
     const depth = scenePass.getTextureNode('depth');
-    // The tone is one number. The format of the trace is a copy of this one, so the change comes after it.
-    colour.value.format = RedFormat;
+    // Paint and light are two numbers. The format of the trace is a copy of this one, so the change comes after it.
+    colour.value.format = RGFormat;
     const SKY = 9999;
 
     // Each sample is (normal.x, normal.y, id and stroke, distance); the sky counts as one far surface.
@@ -114,6 +133,11 @@ export class InkPass {
     };
     const normalOf = (t: Node): Node => vec3(t.xy, sqrt(max(0, float(1).sub(t.xy.dot(t.xy)))));
     const idOf = (t: Node): Node => sign(t.z).mul(fract(abs(t.z)));
+    /** Tone of a place in the picture for a mirror image. */
+    const toneAt = (at: Node): Node => {
+      const { x, y } = colour.sample(at).level(0);
+      return select(x.greaterThan(SHINE - 0.1), 1, min(x.mul(y), 1));
+    };
 
     return Fn(() => {
       const here = sampleAt(0, 0);
@@ -148,10 +172,19 @@ export class InkPass {
       }
       outline.mulAssign(float(1).sub(smoothstep(45, 46, here.w)));
 
-      const lit = min(colour.sample(screenUV).x, 1);
-      const dark = step(here.z, 0);
-      const fade = float(1).sub(smoothstep(this.fadeFrom, this.fadeFrom.mul(2.6), here.w));
-      const tone = mix(lit, dark, max(edge, outline).mul(fade)).toVar();
+      const way = ray().toVar();
+      const place = view.eye.add(way.mul(here.w)).toVar();
+      const tilt = view.turn.mul(vec4(normalOf(here), 0)).y.toVar();
+      const both = colour.sample(screenUV).toVar();
+      const glows = step(SHINE - 0.1, both.x);
+      const paint: Node = both.x.sub(glows.mul(SHINE)).toVar();
+      const light = both.y.add(this.lamps.at(place, tilt)).add(air.flash.mul(0.9)).toVar();
+      const shine = this.ground(paint, place, tilt, way, here.w, (bounce) => mirror(place, bounce, trace, toneAt)).toVar();
+      const lit = mix(max(min(paint.mul(light), 1), glows), shine.x, shine.y);
+      const dark = max(step(here.z, 0), step(light, GLOOM));
+      const mist = haze(here.w, place.y).toVar();
+      const fade = float(1).sub(smoothstep(this.fadeFrom, this.fadeFrom.mul(2.6), here.w)).mul(smoothstep(0.5, 0.75, mist).oneMinus());
+      const tone = mix(mix(lit, hazeTone(), mist), dark, max(edge, outline).mul(fade)).toVar();
 
       const at = floor(screenCoordinate.xy).add(this.anchor).toVar();
       const dots = bayer2(at.mul(0.5)).mul(0.25).add(bayer2(at)).add(1 / 32);
@@ -161,7 +194,13 @@ export class InkPass {
       const threshold = select(strokes.equal(1), rising, select(strokes.equal(2), falling, dots));
       const shade = step(threshold, tone).toVar();
       // The sky costs more than all the rest. The pixels beside it take part, because the rim of a cloud compares neighbours.
-      If(max(here.w, left.w, right.w, up.w, down.w).greaterThan(SKY - 1), () => { shade.assign(mix(shade, this.sky(at), step(SKY - 1, here.w))); });
+      If(max(here.w, left.w, right.w, up.w, down.w).greaterThan(SKY - 1), () => {
+        // Fog hides the sky near the horizon, one dot after the other.
+        const fog = air.fog.mul(smoothstep(-0.05, 0.75, way.normalize().y).oneMinus());
+        const drawn = select(dots.lessThan(fog), step(dots.add(0.3).fract(), hazeTone()), sky(at));
+        shade.assign(mix(shade, drawn, step(SKY - 1, here.w)));
+      });
+      fall(shade, here.w);
       // For a few frames, a star with eleven points turns ink to paper and paper to ink around a hit.
       If(this.hit.z.greaterThan(0), () => {
         const from = screenCoordinate.xy.sub(this.hit.xy).toVar();

@@ -188,8 +188,9 @@ export function door(k: Kit, x: number, y: number, z: number, w: number, h: numb
   k.box([x, y + h + 0.24, z + 0.1], [w + 0.8, 0.16, 0.36]);
   k.box([x, 0, z + 0.4], [w + 0.6, Math.max(0.12, y), 0.7], P.ashlar, 1);
   if (!lamps) return;
+  k.light(x, z + 0.8, 5);
   for (const s of [-1, 1]) {
-    k.box([x + s * (w / 2 + 0.46), y + h * 0.66, z + 0.12], [0.2, 0.34, 0.2]);
+    k.box([x + s * (w / 2 + 0.46), y + h * 0.66, z + 0.12], [0.2, 0.34, 0.2], P.lantern);
     k.tube([x + s * (w / 2 + 0.46), y + h * 0.66 + 0.34, z + 0.12], 0, 0.18, 0.16, P.plain, 0.02, 4);
   }
 }
@@ -249,7 +250,8 @@ export function railing(k: Kit, x: number, y: number, z: number, length: number,
 export const lamp = loose((k, x: number, z: number, twin = false) => {
   k.turned([x, 0, z], [[0.3, 0], [0.3, 0.14], [0.2, 0.2], [0.22, 0.5], [0.1, 0.66], [0.07, 2], [0.12, 2.06], [0.06, 2.14], [0.05, 3.9], [0, 3.95]], P.plain, 0.02, 8);
   const lantern = (lx: number, y: number): void => {
-    k.tube([lx, y, z], 0.24, 0.15, 0.5, P.plain, 1, 4);
+    k.tube([lx, y, z], 0.24, 0.15, 0.5, P.lantern, 1, 4);
+    k.light(lx, z, 11);
     k.tube([lx, y + 0.5, z], 0.05, 0.36, 0.26, P.plain, 0.02, 4);
     k.ball([lx, y + 0.82, z], 0.07, P.plain, 0.02, 1, 6);
     k.box([lx, y - 0.08, z], [0.26, 0.08, 0.26], P.plain, 0.02);
@@ -327,7 +329,7 @@ export const trafficLight = loose((k, x: number, z: number) => {
   k.tube([x, 0, z], 0.07, 0.11, 3.2, P.stripes, 1, 8);
   k.box([x, 2.6, z + 0.14], [0.46, 1.3, 0.3], P.plain, 0.02);
   for (const i of [0, 1, 2]) {
-    k.round([x, 2.82 + i * 0.4, z + 0.31], 0.13, 0.06, 'z', P.plain, i === 1 ? 0.5 : 1, 10);
+    k.round([x, 2.82 + i * 0.4, z + 0.31], 0.13, 0.06, 'z', i === 2 ? P.lantern : P.plain, i === 1 ? 0.5 : 1, 10);
     k.box([x, 2.95 + i * 0.4, z + 0.38], [0.32, 0.05, 0.2], P.plain, 0.02);
   }
 });
@@ -347,7 +349,7 @@ export const cafeTable = loose((k, x: number, z: number) => {
 /** Round clock face on a wall that faces +z. */
 export function clock(k: Kit, x: number, y: number, z: number, r: number): void {
   k.round([x, y, z], r * 1.14, 0.16, 'z', P.plain, 0.02, 24);
-  k.round([x, y, z + 0.06], r, 0.14, 'z', P.plain, 1, 24);
+  k.round([x, y, z + 0.06], r, 0.14, 'z', P.lantern, 1, 24);
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI) / 6;
     k.beam([x + Math.sin(a) * r * 0.76, y + Math.cos(a) * r * 0.76, z + 0.14], [x + Math.sin(a) * r * 0.92, y + Math.cos(a) * r * 0.92, z + 0.14], r * 0.035, P.plain, 0.02, 4);
