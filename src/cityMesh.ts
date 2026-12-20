@@ -65,16 +65,7 @@ export class City {
       if (full) tile.details = 'ordered';
       this.jobs.push({
         order: { chunk: [tile.x, tile.y], from: full ? 0 : COARSE, to: LEVELS.length },
-        take: (built) => {
-          for (const blocker of built.blockers) this.addBlocker(blocker);
-          for (const [cx, cy, cz] of built.chimneys) this.chimneys.push(new Vector3(cx, cy, cz));
-          this.lamps.push(...built.lamps);
-          const meshes = this.show(built, true);
-          tile.coarse = meshes.filter((m) => m.userData.level >= COARSE);
-          tile.fine = meshes.filter((m) => m.userData.level < COARSE);
-          if (full) tile.details = 'here';
-          tick();
-        },
+        take: (built) => { this.settle(tile, built); tick(); },
       });
     }
     this.work();
@@ -130,6 +121,17 @@ export class City {
       }
     }
     return limit;
+  }
+
+  /** Takes a chunk when it comes for the first time: its boxes, its chimneys, its lamps and its meshes. */
+  private settle(tile: Tile, built: Built): void {
+    for (const blocker of built.blockers) this.addBlocker(blocker);
+    this.chimneys.push(...built.chimneys.map((top) => new Vector3(...top)));
+    this.lamps.push(...built.lamps);
+    const meshes = this.show(built, true);
+    tile.coarse = meshes.filter((m) => m.userData.level >= COARSE);
+    tile.fine = meshes.filter((m) => m.userData.level < COARSE);
+    if (tile.details === 'ordered') tile.details = 'here';
   }
 
   /** Orders the small solids of a chunk. */

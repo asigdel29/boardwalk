@@ -4,7 +4,7 @@ import type { InstancedMesh } from 'three/webgpu';
 import type { Mount } from './city';
 import { P, solid } from './kit';
 import type { Kit, Triple } from './kit';
-import { chessPiece } from './props';
+import { around, chessPiece } from './props';
 import { instances } from './surface';
 
 /** State of a ride that the picture needs. */
@@ -17,7 +17,7 @@ function horseBody(k: Kit): void {
   k.reshape((c) => c.tube([0, 0, 0], 0.17, 0.33, 1.15, P.plain, 1, 14), (g) => g.rotateX(0.62).translate(0, 1.66, 0.62));
   k.reshape((c) => {
     c.turned([0, 0, 0], [[0.2, 0], [0.24, 0.16], [0.17, 0.5], [0.14, 0.72], [0.15, 0.8], [0, 0.86]], P.plain, 1, 12);
-    c.box([0, 0.05, 0.15], [0.2, 0.62, 0.1], P.steel, 1);
+    c.box([0, 0.05, 0.15], [0.2, 0.62, 0.1], P.steel);
     c.tube([0, 0.22, 0.19], 0, 0.05, 0.4, P.stripes, 1, 6);
   }, (g) => g.rotateX(2.05).translate(0, 2.62, 1.16));
   for (const s of [-1, 1]) {
@@ -31,7 +31,7 @@ function horseBody(k: Kit): void {
     k.ring([s * 0.5, 1.12, 0.14], 0.09, 0.02, 'x', P.steel, 1, 10);
     // Cloth of checks with a scalloped hem, in front of and behind the rider.
     for (const [z, d] of [[-0.62, 0.95], [0.66, 0.5]]) {
-      k.box([s * 0.45, 0.98, z], [0.05, 0.78, d], P.checker, 1);
+      k.box([s * 0.45, 0.98, z], [0.05, 0.78, d], P.checker);
       k.box([s * 0.46, 0.94, z], [0.06, 0.07, d + 0.03], P.plain, 0.02);
       k.box([s * 0.46, 1.72, z], [0.06, 0.05, d + 0.03], P.plain, 0.02);
     }
@@ -49,9 +49,9 @@ function horseBody(k: Kit): void {
     k.beam([s, 1.5, -1.32], [s * 1.6, 0.75, -1.4 - Math.abs(s)], 0.06, P.plain, i % 2 ? 0.3 : 0.02, 5);
   }
   // Saddle.
-  k.box([0, 1.9, -0.08], [0.56, 0.12, 0.7], P.planks, 1);
-  k.box([0, 1.94, -0.45], [0.54, 0.34, 0.1], P.steel, 1);
-  k.box([0, 1.94, 0.28], [0.4, 0.26, 0.1], P.steel, 1);
+  k.box([0, 1.9, -0.08], [0.56, 0.12, 0.7], P.planks);
+  k.box([0, 1.94, -0.45], [0.54, 0.34, 0.1], P.steel);
+  k.box([0, 1.94, 0.28], [0.4, 0.26, 0.1], P.steel);
 }
 
 /** Upper part of a leg, down from its joint. */
@@ -70,16 +70,13 @@ function shin(k: Kit): void {
 /** Knobbly tyre with spokes, around its axle along x. */
 function wheel(k: Kit): void {
   k.ring([0, 0, 0], 0.36, 0.085, 'x', P.plain, 0.02, 22);
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
+  for (const [, , a] of around(18, 1)) {
     for (const s of [-0.05, 0.05]) k.reshape((c) => c.box([0, 0.42, 0], [0.07, 0.05, 0.07], P.plain, 0.02), (g) => g.rotateX(a + s * 2).translate(s, 0, 0));
   }
   k.ring([0, 0, 0], 0.27, 0.025, 'x', P.steel, 1, 18);
   k.round([0, 0, 0], 0.08, 0.2, 'x', P.steel, 1, 10);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI;
-    k.beam([0.03, Math.cos(a) * 0.27, Math.sin(a) * 0.27], [-0.03, -Math.cos(a) * 0.27, -Math.sin(a) * 0.27], 0.012, P.plain, 1, 3);
-  }
+  // Each spoke goes through the hub to the other side.
+  for (const [z, y] of around(12, 0.27).slice(0, 6)) k.beam([0.03, y, z], [-0.03, -y, -z], 0.012, P.plain, 1, 3);
 }
 
 /** Dirt bike without the wheels and the fork. */
@@ -93,11 +90,11 @@ function chassis(k: Kit): void {
     bar([s * 0.1, 0.84, -0.3], [s * 0.08, 0.98, -0.86]);
     bar([s * 0.12, 0.38, -0.05], [s * 0.34, 0.36, -0.05], 0.03, 0.02);
     // Number plates with a chess pattern.
-    k.reshape((c) => c.plate([0, 0, 0], [[-0.2, -0.13], [0.2, -0.13], [0.24, 0.15], [-0.16, 0.15]], 0.03, P.checker, 1), (g) => g.rotateY(s * Math.PI / 2).translate(s * 0.17, 0.82, -0.6));
+    k.reshape((c) => c.plate([0, 0, 0], [[-0.2, -0.13], [0.2, -0.13], [0.24, 0.15], [-0.16, 0.15]], 0.03, P.checker), (g) => g.rotateY(s * Math.PI / 2).translate(s * 0.17, 0.82, -0.6));
   }
   bar([0.02, 0.46, -0.5], [0.02, 0.86, -0.34], 0.06, 0.02);
   // Engine with cooling ribs, a carburettor and a kick starter.
-  k.box([0, 0.34, 0], [0.26, 0.26, 0.4], P.metal, 1);
+  k.box([0, 0.34, 0], [0.26, 0.26, 0.4], P.metal);
   for (let i = 0; i < 6; i++) k.box([0, 0.6 + i * 0.045, 0.06], [0.27 - i * 0.01, 0.024, 0.27 - i * 0.01], P.steel, i % 2 ? 0.02 : 1);
   k.round([0.15, 0.46, -0.06], 0.12, 0.06, 'x', P.steel, 1, 14);
   k.round([-0.15, 0.46, -0.06], 0.09, 0.06, 'x', P.plain, 0.02, 12);
@@ -109,7 +106,7 @@ function chassis(k: Kit): void {
   k.reshape((c) => c.ball([0, 0, 0], 0.22, P.steel, 1, 0.8, 14), (g) => g.scale(0.8, 1, 1.5).translate(0, 0.98, 0.16));
   k.round([0, 1.16, 0.2], 0.05, 0.05, 'y', P.plain, 0.02, 10);
   k.box([0, 0.94, -0.42], [0.24, 0.12, 0.85], P.cloth, 0.02);
-  k.reshape((c) => c.box([0, 0, 0], [0.22, 0.03, 0.7], P.stripes, 1), (g) => g.rotateX(0.22).translate(0, 1.02, -1.08));
+  k.reshape((c) => c.box([0, 0, 0], [0.22, 0.03, 0.7], P.stripes), (g) => g.rotateX(0.22).translate(0, 1.02, -1.08));
   k.box([0, 0.92, -1.36], [0.12, 0.08, 0.05], P.plain, 0.02);
 }
 
@@ -122,8 +119,8 @@ function fork(k: Kit): void {
     k.beam([s * 0.2, 0.24, -0.06], [s * 0.44, 0.24, -0.16], 0.025, P.plain, 0.02, 5);
     k.beam([s * 0.32, 0.24, -0.11], [s * 0.46, 0.235, -0.17], 0.04, P.plain, 1, 6);
   }
-  k.reshape((c) => c.box([0, 0, 0], [0.2, 0.03, 0.8], P.stripes, 1), (g) => g.rotateX(-0.16).translate(0, -0.16, 0.5));
-  k.reshape((c) => c.box([0, 0, 0], [0.28, 0.3, 0.04], P.checker, 1), (g) => g.rotateX(-0.35).translate(0, -0.02, 0.16));
+  k.reshape((c) => c.box([0, 0, 0], [0.2, 0.03, 0.8], P.stripes), (g) => g.rotateX(-0.16).translate(0, -0.16, 0.5));
+  k.reshape((c) => c.box([0, 0, 0], [0.28, 0.3, 0.04], P.checker), (g) => g.rotateX(-0.35).translate(0, -0.02, 0.16));
   k.round([0, 0.02, 0.26], 0.09, 0.06, 'z', P.plain, 1, 12);
   k.reshape((c) => chessPiece(c, 'knight', [0, 0, 0], 0.045, true), (g) => g.rotateY(-Math.PI / 2).translate(0, -0.1, 0.72));
 }
@@ -133,6 +130,9 @@ const LEGS: { at: Triple; phase: number }[] = [
   { at: [0.24, 1.34, 0.55], phase: 0 }, { at: [-0.24, 1.34, 0.55], phase: 0.6 },
   { at: [0.25, 1.36, -0.68], phase: 2.9 }, { at: [-0.25, 1.36, -0.68], phase: 3.5 },
 ];
+
+/** Matrix of a part that hangs on another part: the joint between them and the turn around it. */
+const hinge = (base: Matrix4, joint: Triple, turn: Matrix4): Matrix4 => base.clone().multiply(turn.setPosition(...joint));
 
 /** Draws any number of horses and bikes. */
 export class Stable {
@@ -165,12 +165,12 @@ export class Stable {
     if (kind === 'bike') {
       // The bike turns around its rear wheel and not around its middle.
       root.multiply(local.makeTranslation(0, Math.max(0, Math.sin(pose.nose)) * 0.72, 0));
-      const spin = pose.travelled / 0.45;
+      const spin = new Matrix4().makeRotationX(pose.travelled / 0.45);
+      const steering = hinge(root, [0, 1.02, 0.46], new Matrix4().makeRotationY(-pose.steer * 0.35));
       this.add(parts.chassis, root);
-      const steering = new Matrix4().copy(root).multiply(local.makeTranslation(0, 1.02, 0.46)).multiply(new Matrix4().makeRotationY(-pose.steer * 0.35));
       this.add(parts.fork, steering);
-      this.add(parts.wheel, new Matrix4().copy(steering).multiply(local.makeTranslation(0, -0.6, 0.3)).multiply(new Matrix4().makeRotationX(spin)));
-      this.add(parts.wheel, new Matrix4().copy(root).multiply(local.makeTranslation(0, 0.42, -0.72)).multiply(new Matrix4().makeRotationX(spin)));
+      this.add(parts.wheel, hinge(steering, [0, -0.6, 0.3], spin));
+      this.add(parts.wheel, hinge(root, [0, 0.42, -0.72], spin));
       return root;
     }
     this.add(parts.horse, root);
@@ -178,9 +178,9 @@ export class Stable {
       // Legs stretch out in a jump and fold while they swing forward.
       const swing = pose.air ? (joint[2] > 0 ? -0.9 : 0.8) : Math.sin(beat + phase) * 0.75 * pace;
       const fold = pose.air ? (joint[2] > 0 ? 1.5 : 0.3) : Math.max(0, Math.cos(beat + phase + 2.6)) * 1.3 * pace;
-      const hip = new Matrix4().copy(root).multiply(local.makeTranslation(...joint)).multiply(new Matrix4().makeRotationX(swing));
+      const hip = hinge(root, joint, new Matrix4().makeRotationX(swing));
       this.add(parts.thigh, hip);
-      this.add(parts.shin, hip.multiply(local.makeTranslation(0, -0.64, 0)).multiply(new Matrix4().makeRotationX(fold)));
+      this.add(parts.shin, hinge(hip, [0, -0.64, 0], new Matrix4().makeRotationX(fold)));
     }
     return root;
   }

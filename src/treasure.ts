@@ -15,8 +15,7 @@ export class Treasure {
   private readonly meshes = new Map<string, InstancedMesh>();
 
   constructor() {
-    for (const { kind } of PIECES) {
-      if (this.meshes.has(kind)) continue;
+    for (const kind of new Set(PIECES.map((piece) => piece.kind))) {
       const form = solid((k) => {
         chessPiece(k, kind, [0, 0, 0], 0.42, false);
         k.ring([0, -0.16, 0], 0.62, 0.05, 'y', P.lantern, 1, 24);

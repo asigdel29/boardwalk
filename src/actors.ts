@@ -1,23 +1,45 @@
 // Everything that moves without the player: people on the streets, traffic, trains, boats, smoke and birds.
 import { Matrix4, Mesh, Object3D, Vector3 } from 'three/webgpu';
-import { FAIR, KERB, LOTS, centre } from './city';
+import { FAIR, KERB, centre } from './city';
 import { P, solid } from './kit';
-import type { Corner, Kit } from './kit';
+import type { Corner, Kit, Triple } from './kit';
+import { around, spokedWheel } from './props';
 import { drive, traffic } from './streets';
 import { inkMaterial, instances } from './surface';
 import type { Tour } from './tour';
 
-/** Adds the parts that break up the flat panels of a car: bonnet, roof, boot, plates and the load of a van. */
-function bodywork(k: Kit, van: boolean, coat: number, trim: number): void {
-  const [start, high, end, low] = van ? [1.4, 1.28, 2.05, 1.18] : [1.15, 1.26, 2.05, 1.13];
-  const bonnet = (z: number): number => high + ((low - high) * (z - start)) / (end - start);
-  // Bonnet: centre ridge, seams, louvres and a pawn as the mascot.
+/** Measures of a car that depend on its type, in metres; the outlines show the side view with the front to +x. */
+type Model = {
+  side: Corner[];
+  panes: Corner[];
+  /** Bonnet: the place where it starts, its height there, and its height at the front end. */
+  bonnet: { start: number; high: number; low: number };
+  windscreen: { height: number; lean: number; at: Triple };
+};
+
+const TAXI: Model = {
+  side: [[-2.1, 0.45], [2.1, 0.45], [2.18, 0.75], [2, 1.05], [0.95, 1.2], [0.45, 1.78], [0.15, 1.9], [-0.85, 1.9], [-1.25, 1.72], [-1.75, 1.2], [-2.15, 1]],
+  panes: [[-1.25, 1.24], [0.78, 1.24], [0.36, 1.72], [0.1, 1.78], [-0.8, 1.78], [-1.05, 1.66]],
+  bonnet: { start: 1.15, high: 1.26, low: 1.13 },
+  windscreen: { height: 0.6, lean: -0.71, at: [0, 1.32, 0.97] },
+};
+
+const VAN: Model = {
+  side: [[-2.1, 0.45], [2.1, 0.45], [2.15, 0.8], [2, 1.1], [1.2, 1.22], [0.75, 2], [0.5, 2.2], [-2, 2.25], [-2.15, 2]],
+  panes: [[0.35, 1.28], [1, 1.28], [0.68, 1.9], [0.35, 1.95]],
+  bonnet: { start: 1.4, high: 1.28, low: 1.18 },
+  windscreen: { height: 0.72, lean: -0.52, at: [0, 1.33, 1.24] },
+};
+
+/** Bonnet with a centre ridge, seams, louvres and a pawn as the mascot, and the lamps and mirrors beside it. */
+function bonnet(k: Kit, { start, high, low }: Model['bonnet'], trim: number): void {
+  const end = 2.05;
   k.beam([0, high + 0.01, start], [0, low + 0.01, end], 0.03, P.steel, trim, 6);
   for (const s of [-1, 1]) {
     k.beam([s * 0.6, high, start], [s * 0.5, low, end], 0.014, P.plain, trim, 4);
     for (let i = 0; i < 4; i++) {
       const z = start + 0.2 + i * 0.12;
-      k.box([s * 0.32, bonnet(z) - 0.01, z], [0.26, 0.03, 0.045], P.plain, trim);
+      k.box([s * 0.32, high + ((low - high) * (z - start)) / (end - start) - 0.01, z], [0.26, 0.03, 0.045], P.plain, trim);
     }
     k.ring([s * 0.59, 0.95, 2.24], 0.16, 0.025, 'z', P.steel, trim, 14);
     k.beam([s * 0.78, 1.2, start - 0.1], [s * 0.98, 1.34, start], 0.015, P.plain, trim, 4);
@@ -25,79 +47,95 @@ function bodywork(k: Kit, van: boolean, coat: number, trim: number): void {
   }
   k.tube([0, low, 1.98], 0.03, 0.07, 0.14, P.steel, trim, 8);
   k.ball([0, low + 0.18, 1.98], 0.055, P.steel, trim, 1, 8);
-  for (const z of [2.36, -2.32]) k.box([0, 0.42, z], [0.52, 0.16, 0.02], P.plain, 1);
-  // Spare wheel on the tail.
-  k.round([0, 0.86, -2.28], 0.36, 0.16, 'z', P.plain, 0.02, 18);
-  k.round([0, 0.86, -2.38], 0.22, 0.06, 'z', P.plain, 1, 14);
-  k.round([0, 0.86, -2.42], 0.06, 0.04, 'z', P.plain, 0.02, 8);
-  if (!van) {
-    for (const x of [-0.5, -0.25, 0.25, 0.5]) k.box([x, 1.97, -0.35], [0.035, 0.03, 0.95], P.plain, trim);
-    k.box([0, 1.965, -0.35], [1.3, 0.025, 0.06], P.plain, trim);
-    return;
-  }
-  // Roof rack with crates, a trunk, a barrel and a rolled carpet.
+}
+
+/** Radiator, and the bumpers at both ends; the rounded edge makes the body 0.08 larger. */
+function radiator(k: Kit, trim: number): void {
+  for (let i = 0; i < 6; i++) k.box([-0.3 + i * 0.12, 0.56, 2.25], [0.05, 0.5, 0.06], P.plain, trim);
+  for (const z of [2.28, -2.24]) k.box([0, 0.42, z], [1.8, 0.13, 0.12], P.steel);
+}
+
+/** Windscreen in two halves, with reflections and wipers. */
+function windscreen(k: Kit, { height, lean, at }: Model['windscreen'], coat: number): void {
+  k.reshape((c) => {
+    c.box([0, 0, 0], [1.3, height, 0.06], P.plain, 0.02);
+    c.box([0, 0, 0.02], [0.05, height, 0.06], P.steel, coat);
+    for (const x of [-0.5, -0.4, 0.2]) c.beam([x, 0.08, 0.035], [x + 0.18, 0.42, 0.035], 0.014, P.plain, 1, 4);
+    for (const x of [-0.1, 0.5]) c.beam([x, 0, 0.06], [x - 0.36, 0.16, 0.06], 0.012, P.plain, 1, 4);
+  }, (g) => g.rotateX(lean).translate(...at));
+}
+
+/** Bars on the roof of a taxi. */
+function roofBars(k: Kit, trim: number): void {
+  for (const x of [-0.5, -0.25, 0.25, 0.5]) k.box([x, 1.97, -0.35], [0.035, 0.03, 0.95], P.plain, trim);
+  k.box([0, 1.965, -0.35], [1.3, 0.025, 0.06], P.plain, trim);
+}
+
+/** Roof rack of a van with crates, a trunk, a barrel and a rolled carpet, and the windows in its back doors. */
+function vanLoad(k: Kit, coat: number, trim: number): void {
   for (const s of [-1, 1]) {
     k.beam([s * 0.66, 2.52, -1.9], [s * 0.66, 2.52, 0.35], 0.025, P.steel, trim, 5);
     k.box([s * 0.38, 1.36, -2.2], [0.5, 0.56, 0.06], P.plain, 0.02);
     for (let i = 0; i < 4; i++) k.beam([s * 0.66, 2.2, -1.85 + i * 0.72], [s * 0.66, 2.52, -1.85 + i * 0.72], 0.02, P.steel, trim, 4);
   }
-  for (let i = 0; i < 6; i++) k.box([0, 2.32, -1.85 + i * 0.43], [1.36, 0.05, 0.07], P.planks, 1);
-  k.box([-0.28, 2.36, -1.45], [0.66, 0.42, 0.62], P.planks, 1);
+  for (let i = 0; i < 6; i++) k.box([0, 2.32, -1.85 + i * 0.43], [1.36, 0.05, 0.07], P.planks);
+  k.box([-0.28, 2.36, -1.45], [0.66, 0.42, 0.62], P.planks);
   k.box([0.36, 2.36, -1.5], [0.5, 0.3, 0.72], P.steel, coat);
   for (const z of [-1.7, -1.3]) k.box([0.36, 2.35, z], [0.53, 0.33, 0.05], P.plain, trim);
-  k.round([0.3, 2.59, -0.62], 0.22, 0.6, 'x', P.planks, 1, 14);
-  for (const x of [0.08, 0.52]) k.round([x, 2.59, -0.62], 0.235, 0.04, 'x', P.plain, 0.02, 14);
+  k.round([0.3, 2.59, -0.62], 0.22, 0.6, 'x', P.planks);
+  for (const x of [0.08, 0.52]) k.round([x, 2.59, -0.62], 0.235, 0.04, 'x', P.plain, 0.02);
   k.round([-0.42, 2.49, -0.45], 0.12, 1.2, 'z', P.ermine, 1, 12);
 }
 
-/** Car body of the 1940s; black cars are the taxis of the other side, and every third car is a van. */
+/** One side of a car, drawn in the side view: check line, door seams, handle and running board. */
+function flank(k: Kit, s: number, van: boolean, coat: number, trim: number): void {
+  const z = s * 0.79;
+  if (!van) k.box([-0.25, 1.2, z], [0.08, 0.6, 0.06], P.steel, coat);
+  k.box([0, 0.96, z], [3.9, 0.16, 0.06], P.checker);
+  for (const x of [-0.3, 0.75]) k.beam([x, 0.5, z], [x, 1.2, z], 0.015, P.plain, trim, 4);
+  k.box([-0.12, 1.12, z], [0.2, 0.05, 0.1], P.plain, trim);
+  k.box([0, 0.38, s * 0.86], [2.2, 0.08, 0.3], P.plain, trim);
+  if (van) k.reshape((c) => c.sign([s * -0.9, 1.35, 0.81], 'MATE IN 2', 1.9, 0.5), (g) => g.rotateY(s > 0 ? 0 : Math.PI));
+}
+
+/** Round mudguard over a wheel with a white hub. */
+function carWheel(k: Kit, x: number, z: number, coat: number): void {
+  k.reshape((c) => c.tube([0, -0.17, 0], 0.52, 0.52, 0.34, P.steel, coat, 18), (g) => g.rotateZ(Math.PI / 2).translate(x * 0.96, 0.5, z));
+  k.round([x * 1.1, 0.4, z], 0.4, 0.2, 'x', P.plain, 0.02, 18);
+  k.round([x * 1.2, 0.4, z], 0.22, 0.08, 'x');
+  k.round([x * 1.24, 0.4, z], 0.07, 0.06, 'x', P.plain, 0.02, 8);
+}
+
+/** Car body of the 1940s that looks to +z; black cars are the taxis of the other side, and every third car is a van. */
 function car(k: Kit, black: boolean, van: boolean): void {
-  const coat = black ? 0.03 : 1;
-  const trim = black ? 1 : 0.03;
-  // The side view is drawn along x and then turned, so that the car looks to +z.
-  const side: Corner[] = van
-    ? [[-2.1, 0.45], [2.1, 0.45], [2.15, 0.8], [2, 1.1], [1.2, 1.22], [0.75, 2], [0.5, 2.2], [-2, 2.25], [-2.15, 2]]
-    : [[-2.1, 0.45], [2.1, 0.45], [2.18, 0.75], [2, 1.05], [0.95, 1.2], [0.45, 1.78], [0.15, 1.9], [-0.85, 1.9], [-1.25, 1.72], [-1.75, 1.2], [-2.15, 1]];
-  const pane: Corner[] = van ? [[0.35, 1.28], [1, 1.28], [0.68, 1.9], [0.35, 1.95]] : [[-1.25, 1.24], [0.78, 1.24], [0.36, 1.72], [0.1, 1.78], [-0.8, 1.78], [-1.05, 1.66]];
+  const [coat, trim] = black ? [0.03, 1] : [1, 0.03];
+  const model = van ? VAN : TAXI;
   k.reshape((c) => {
-    c.plate([0, 0, 0], side, 1.55, P.steel, coat, 0.08);
-    c.plate([0, 0, 0], pane, 1.6, P.plain, 0.02);
-    for (const s of [-1, 1]) {
-      const z = s * 0.79;
-      if (!van) c.box([-0.25, 1.2, z], [0.08, 0.6, 0.06], P.steel, coat);
-      c.box([0, 0.96, z], [3.9, 0.16, 0.06], P.checker, 1);
-      c.beam([-0.3, 0.5, z], [-0.3, 1.2, z], 0.015, P.plain, trim, 4);
-      c.beam([0.75, 0.5, z], [0.75, 1.2, z], 0.015, P.plain, trim, 4);
-      c.box([-0.12, 1.12, z], [0.2, 0.05, 0.1], P.plain, trim);
-      c.box([0, 0.38, s * 0.86], [2.2, 0.08, 0.3], P.plain, trim);
-      if (van) c.reshape((b) => b.sign([s * -0.9, 1.35, 0.81], 'MATE IN 2', 1.9, 0.5), (g) => g.rotateY(s > 0 ? 0 : Math.PI));
-    }
+    c.plate([0, 0, 0], model.side, 1.55, P.steel, coat, 0.08);
+    c.plate([0, 0, 0], model.panes, 1.6, P.plain, 0.02);
+    for (const s of [-1, 1]) flank(c, s, van, coat, trim);
   }, (g) => g.rotateY(-Math.PI / 2));
   for (const x of [-0.82, 0.82]) {
-    for (const z of [-1.32, 1.36]) {
-      // Round mudguard over a wheel with a white hub.
-      k.reshape((c) => c.tube([0, -0.17, 0], 0.52, 0.52, 0.34, P.steel, coat, 18), (g) => g.rotateZ(Math.PI / 2).translate(x * 0.96, 0.5, z));
-      k.round([x * 1.1, 0.4, z], 0.4, 0.2, 'x', P.plain, 0.02, 18);
-      k.round([x * 1.2, 0.4, z], 0.22, 0.08, 'x', P.plain, 1, 14);
-      k.round([x * 1.24, 0.4, z], 0.07, 0.06, 'x', P.plain, 0.02, 8);
-    }
+    for (const z of [-1.32, 1.36]) carWheel(k, x, z, coat);
     k.ball([x * 0.72, 0.95, 2.02], 0.2, P.steel, coat, 1, 12);
-    k.round([x * 0.72, 0.95, 2.2], 0.15, 0.06, 'z', P.lantern, 1, 14);
+    k.round([x * 0.72, 0.95, 2.2], 0.15, 0.06, 'z', P.lantern);
     k.round([x * 0.8, 0.72, -2.16], 0.09, 0.06, 'z', P.plain, trim, 8);
   }
-  // Radiator, bumpers, windscreens, number plate and roof sign. The rounded edge makes the body 0.08 larger.
-  const glass = van ? 0.72 : 0.6;
-  for (let i = 0; i < 6; i++) k.box([-0.3 + i * 0.12, 0.56, 2.25], [0.05, 0.5, 0.06], P.plain, trim);
-  for (const z of [2.28, -2.24]) k.box([0, 0.42, z], [1.8, 0.13, 0.12], P.steel, 1);
-  k.reshape((c) => {
-    c.box([0, 0, 0], [1.3, glass, 0.06], P.plain, 0.02);
-    c.box([0, 0, 0.02], [0.05, glass, 0.06], P.steel, coat);
-    for (const x of [-0.5, -0.4, 0.2]) c.beam([x, 0.08, 0.035], [x + 0.18, 0.42, 0.035], 0.014, P.plain, 1, 4);
-    for (const x of [-0.1, 0.5]) c.beam([x, 0, 0.06], [x - 0.36, 0.16, 0.06], 0.012, P.plain, 1, 4);
-  }, (g) => g.rotateX(van ? -0.52 : -0.71).translate(0, van ? 1.33 : 1.32, van ? 1.24 : 0.97));
-  if (!van) k.reshape((c) => c.box([0, 0, 0], [1.1, 0.48, 0.06], P.plain, 0.02), (g) => g.rotateX(0.77).translate(0, 1.33, -1.75));
-  if (!van) for (const turn of [0, Math.PI]) k.reshape((c) => c.sign([0, 2, 0.04], 'TAXI', 0.8, 0.3, !black), (g) => g.rotateY(turn).translate(0, 0, -0.35));
-  bodywork(k, van, coat, trim);
+  radiator(k, trim);
+  windscreen(k, model.windscreen, coat);
+  if (!van) {
+    // Rear window, and the sign on the roof.
+    k.reshape((c) => c.box([0, 0, 0], [1.1, 0.48, 0.06], P.plain, 0.02), (g) => g.rotateX(0.77).translate(0, 1.33, -1.75));
+    for (const turn of [0, Math.PI]) k.reshape((c) => c.sign([0, 2, 0.04], 'TAXI', 0.8, 0.3, !black), (g) => g.rotateY(turn).translate(0, 0, -0.35));
+  }
+  bonnet(k, model.bonnet, trim);
+  for (const z of [2.36, -2.32]) k.box([0, 0.42, z], [0.52, 0.16, 0.02]);
+  // Spare wheel on the tail.
+  k.round([0, 0.86, -2.28], 0.36, 0.16, 'z', P.plain, 0.02, 18);
+  k.round([0, 0.86, -2.38], 0.22, 0.06, 'z');
+  k.round([0, 0.86, -2.42], 0.06, 0.04, 'z', P.plain, 0.02, 8);
+  if (van) vanLoad(k, coat, trim);
+  else roofBars(k, trim);
 }
 
 /** The pictures of the cars. */
@@ -135,9 +173,13 @@ function prop(draw: (k: Kit) => void): Mesh {
 const PUFFS = 5;
 const GULLS = 24;
 
-/** Number of chimneys that can smoke at the same time, and of cabins on the big wheel. */
+/** Number of chimneys that can smoke at the same time. */
 const MOUTHS = 60;
+
+/** Number of cabins on the big wheel, its radius, and its turn around the vertical axis. */
 const CABINS = 12;
+const RIM = 7.4;
+const FACING = (FAIR.turns * Math.PI) / 2;
 
 /** Middle of the water where each boat sails, and the reach of its course in metres. */
 const HARBOURS = [{ x: 284, z: 264, reach: 22 }, { x: 170, z: 290, reach: 30 }, { x: 200, z: 372, reach: 44 }, { x: 120, z: 24, reach: 40 }, { x: 160, z: 250, reach: 12 }];
@@ -157,30 +199,27 @@ export class Scenery {
     k.turned([5.6, 3.15, 0], [[0.36, 0], [0.36, 0.24], [0.2, 0.46], [0, 0.5]], P.steel, 1, 12);
     k.turned([4.6, 3.15, 0], [[0.12, 0], [0.12, 0.3], [0.24, 0.34], [0, 0.6]], P.steel, 1, 10);
     k.round([7.9, 3.2, 0], 0.22, 0.3, 'x', P.plain, 1, 12);
-    k.box([3.1, 1.3, 0], [2.2, 2.5, 2.4], P.planks, 1);
+    k.box([3.1, 1.3, 0], [2.2, 2.5, 2.4], P.planks);
     for (const s of [-1, 1]) {
       k.arch([3.1, 2.3, s * 1.2], 1.1, 1.2, 0.1, P.plain, 0.02);
       k.beam([4, 1.9, s * 1.02], [7.6, 1.9, s * 0.98], 0.04, P.plain, 0.02);
-      for (const x of [4, 5.4, 6.8]) {
-        k.ring([x, 0.8, s * 1.05], 0.56, 0.07, 'z', P.plain, 1, 18);
-        for (let i = 0; i < 4; i++) k.beam([x - Math.cos(i * 0.785) * 0.54, 0.8 - Math.sin(i * 0.785) * 0.54, s * 1.05], [x + Math.cos(i * 0.785) * 0.54, 0.8 + Math.sin(i * 0.785) * 0.54, s * 1.05], 0.025, P.plain, 1, 4);
-      }
-      k.box([5.4, 0.72, s * 1.16], [3.2, 0.12, 0.06], P.steel, 1);
+      for (const x of [4, 5.4, 6.8]) spokedWheel(k, [x, 0.8, s * 1.05], 0.56, 0.025, 4);
+      k.box([5.4, 0.72, s * 1.16], [3.2, 0.12, 0.06], P.steel);
     }
     k.box([3.1, 3.8, 0], [2.9, 0.2, 2.8], P.plain, 0.03);
     for (let i = 0; i < 6; i++) k.beam([8.2, 0.9, -0.9 + i * 0.36], [8.9, 0.3, -1 + i * 0.4], 0.05, P.plain, 1, 4);
     for (const x of [-1.4, -8]) {
       // Passenger cars with a clerestory roof.
       k.box([x, 0.9, 0], [6, 0.4, 2.2], P.plain, 0.03);
-      k.box([x, 1.3, 0], [5.7, 2.4, 2.3], P.planks, 1);
+      k.box([x, 1.3, 0], [5.7, 2.4, 2.3], P.planks);
       for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
-        k.box([x - 2.1 + i * 1.05, 1.95, s * 1.16], [0.78, 1.1, 0.08], P.plain, 1);
+        k.box([x - 2.1 + i * 1.05, 1.95, s * 1.16], [0.78, 1.1, 0.08]);
         k.box([x - 2.1 + i * 1.05, 2.02, s * 1.19], [0.64, 0.96, 0.08], P.pane, 0.02);
       }
-      k.box([x, 1.46, 0], [5.8, 0.2, 2.4], P.checker, 1);
+      k.box([x, 1.46, 0], [5.8, 0.2, 2.4], P.checker);
       k.box([x, 3.7, 0], [6.2, 0.16, 2.7], P.plain, 0.03);
-      k.box([x, 3.86, 0], [5.4, 0.34, 1.3], P.stripes, 1);
-      k.box([x, 4.2, 0], [5.6, 0.1, 1.5], P.plain, 1);
+      k.box([x, 3.86, 0], [5.4, 0.34, 1.3], P.stripes);
+      k.box([x, 4.2, 0], [5.6, 0.1, 1.5]);
       for (const i of [-2, 2]) for (const s of [-1, 1]) for (const d of [-0.5, 0.5]) k.round([x + i + d, 0.65, s * 1], 0.4, 0.14, 'z', P.plain, d > 0 ? 0.5 : 1, 14);
       k.box([x + 3.3, 1, 0], [0.8, 0.14, 0.2], P.plain, 0.03);
     }
@@ -189,18 +228,18 @@ export class Scenery {
     // Biplane with a banner in tow.
     k.reshape((c) => c.turned([0, 0, 0], [[0.1, 0], [0.4, 1], [0.8, 4.6], [0.85, 6.6], [0.7, 7.6], [0, 7.8]], P.metal, 1, 14), (g) => g.rotateX(Math.PI / 2).translate(0, 0.6, -3.8));
     for (const [y, w] of [[1.9, 14], [-0.1, 12]]) {
-      k.box([0, y, 1.2], [w, 0.14, 1.9], P.stripes, 1);
+      k.box([0, y, 1.2], [w, 0.14, 1.9], P.stripes);
       for (const s of [-1, 1]) k.round([s * w * 0.4, y + 0.08, 1.2], 0.6, 0.18, 'y', P.plain, 0.02, 14);
     }
     for (const x of [-5, -2.6, 2.6, 5]) for (const z of [0.6, 1.9]) k.beam([x, 0, z], [x, 1.95, z], 0.05, P.plain, 0.02, 4);
     for (const s of [-1, 1]) for (const e of [-1, 1]) k.beam([s * 2.6, e > 0 ? 0 : 1.95, 1.2], [s * 5, e > 0 ? 1.95 : 0, 1.2], 0.025, P.plain, 0.02, 4);
-    k.box([0, 0.55, -3.5], [4.6, 0.12, 1.2], P.stripes, 1);
-    k.plate([0, 0, 0], [[-0.08, 0.6], [0.08, 0.6], [0.08, 2], [-0.08, 2]], 0.1, P.plain, 1);
-    k.box([0, 0.7, -3.5], [0.12, 1.5, 1.1], P.checker, 1);
+    k.box([0, 0.55, -3.5], [4.6, 0.12, 1.2], P.stripes);
+    k.plate([0, 0, 0], [[-0.08, 0.6], [0.08, 0.6], [0.08, 2], [-0.08, 2]], 0.1);
+    k.box([0, 0.7, -3.5], [0.12, 1.5, 1.1], P.checker);
     k.ball([0, 1.5, -0.2], 0.34, P.plain, 1, 1, 12);
     k.box([0, 1.5, 0.1], [0.5, 0.16, 0.2], P.plain, 0.02);
     k.round([0, 0.6, 4.1], 0.22, 0.4, 'z', P.plain, 0.02, 10);
-    k.box([0, -0.9, 4.25], [0.22, 3, 0.06], P.plain, 1);
+    k.box([0, -0.9, 4.25], [0.22, 3, 0.06]);
     for (const s of [-1, 1]) {
       k.beam([s * 0.4, 0, 2.4], [s * 0.9, -1, 2.6], 0.06, P.plain, 0.02, 4);
       k.round([s * 0.95, -1.1, 2.6], 0.38, 0.16, 'x', P.plain, 0.02, 14);
@@ -211,9 +250,9 @@ export class Scenery {
   private readonly boats = HARBOURS.map((_home, n) => prop((k) => {
     k.reshape((c) => {
       c.plate([0, 0, 0], [[-0.85, -2.4], [0.85, -2.4], [1.05, 0], [0.6, 1.9], [0, 3], [-0.6, 1.9], [-1.05, 0]], 1, P.planks, 1, 0.1);
-      c.plate([0, 0, -0.5], [[-0.78, -2.3], [0.78, -2.3], [0.95, 0], [0.5, 1.8], [0, 2.7], [-0.5, 1.8], [-0.95, 0]], 0.1, P.planks, 1);
+      c.plate([0, 0, -0.5], [[-0.78, -2.3], [0.78, -2.3], [0.95, 0], [0.5, 1.8], [0, 2.7], [-0.5, 1.8], [-0.95, 0]], 0.1, P.planks);
     }, (g) => g.rotateX(Math.PI / 2).translate(0, 0.3, 0));
-    k.box([0, 0.8, -0.9], [1.1, 0.6, 1.5], P.siding, 1);
+    k.box([0, 0.8, -0.9], [1.1, 0.6, 1.5], P.siding);
     k.box([0, 1.4, -0.9], [1.3, 0.1, 1.7], P.plain, 0.02);
     for (const s of [-1, 1]) for (const z of [-1.2, -0.6]) k.round([s * 0.56, 1.14, z], 0.13, 0.06, 'x', P.plain, 0.02, 10);
     k.tube([0, 0.8, 0.5], 0.05, 0.09, 6.6, P.plain, 0.03, 7);
@@ -224,14 +263,13 @@ export class Scenery {
       k.plate([0, 0, 0], [[-0.7, 6.4], [-2.8, 0.9], [-0.8, 1.4]], 0.05, n % 2 ? P.checker : P.plain, 1);
       k.plate([0, 0, 0], [[-0.5, 7], [-0.5, 7.4], [0.5, 7.2]], 0.04, P.plain, 0.02);
     });
-    k.beam([0, 7.2, 0.5], [0, 0.8, 2.9], 0.02, P.plain, 0.02, 4);
-    k.beam([0, 7.2, 0.5], [0, 0.8, -2.3], 0.02, P.plain, 0.02, 4);
+    for (const z of [2.9, -2.3]) k.beam([0, 7.2, 0.5], [0, 0.8, z], 0.02, P.plain, 0.02, 4);
   }));
   private readonly balloon = prop((k) => {
     k.turned([0, 0, 0], [[0.9, 0], [2.6, 3], [4.3, 6.4], [4.7, 8.6], [3.9, 11], [2.2, 12.5], [0, 13]], P.checker, 1, 24);
     k.ring([0, 7.6, 0], 4.62, 0.14, 'y', P.plain, 0.02, 24);
     for (let i = 0; i < 8; i++) k.beam([Math.sin(i * 0.785) * 0.9, 0, Math.cos(i * 0.785) * 0.9], [Math.sin(i * 0.785) * 0.7, -2.4, Math.cos(i * 0.785) * 0.7], 0.03, P.plain, 0.02, 4);
-    k.box([0, -3.5, 0], [1.5, 1.1, 1.5], P.planks, 1);
+    k.box([0, -3.5, 0], [1.5, 1.1, 1.5], P.planks);
     k.box([0, -2.5, 0], [1.7, 0.16, 1.7], P.plain, 0.02);
   });
   private readonly gulls = instances(solid(gull), GULLS, false);
@@ -243,12 +281,11 @@ export class Scenery {
   /** Wheel of the fun fair with its cabins, which hang from the rim. */
   private readonly wheel = prop((k) => {
     for (const z of [-0.8, 0.8]) {
-      k.ring([0, 0, z], 7.4, 0.14, 'z', P.plain, 0.02, 40);
+      k.ring([0, 0, z], RIM, 0.14, 'z', P.plain, 0.02, 40);
       k.ring([0, 0, z], 5.6, 0.08, 'z', P.plain, 0.02, 32);
-      for (let i = 0; i < CABINS; i++) {
-        const a = (i / CABINS) * Math.PI * 2;
-        k.beam([0, 0, z], [Math.sin(a) * 7.4, Math.cos(a) * 7.4, z], 0.07, P.plain, 1, 5);
-        k.ball([Math.sin(a + 0.2) * 7.4, Math.cos(a + 0.2) * 7.4, z], 0.2, P.plain, 1, 1, 8);
+      for (const [x, y, a] of around(CABINS, RIM)) {
+        k.beam([0, 0, z], [x, y, z], 0.07);
+        k.ball([Math.sin(a + 0.2) * RIM, Math.cos(a + 0.2) * RIM, z], 0.2, P.plain, 1, 1, 8);
       }
     }
     k.round([0, 0, 0], 0.7, 3.4, 'z', P.checker, 1, 18);
@@ -263,7 +300,7 @@ export class Scenery {
   constructor(private readonly chimneys: Vector3[]) {
     // The lot turns as a whole, so the hub turns with it.
     const [x, y, z] = FAIR.hub;
-    const turn = new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), (FAIR.turns * Math.PI) / 2);
+    const turn = new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), FACING);
     this.hub = new Vector3(FAIR.x + turn.x, turn.y + KERB, FAIR.z + turn.z);
     this.wheel.position.copy(this.hub);
     this.node.add(this.wheel, this.cabins);
@@ -288,12 +325,12 @@ export class Scenery {
       boat.rotation.set(0, angle + Math.PI / 2, Math.sin(time + i) * 0.06);
     });
     const spin = time * 0.12;
-    this.wheel.rotation.set(0, (FAIR.turns * Math.PI) / 2, spin);
-    const [sin, cos] = [Math.sin((FAIR.turns * Math.PI) / 2), Math.cos((FAIR.turns * Math.PI) / 2)];
+    this.wheel.rotation.set(0, FACING, spin);
+    const [sin, cos] = [Math.sin(FACING), Math.cos(FACING)];
     for (let i = 0; i < CABINS; i++) {
       const a = (i / CABINS) * Math.PI * 2 - spin;
-      const out = Math.sin(a) * 7.4;
-      this.cabins.setMatrixAt(i, this.matrix.makeTranslation(this.hub.x + out * cos, this.hub.y + Math.cos(a) * 7.4, this.hub.z - out * sin));
+      const out = Math.sin(a) * RIM;
+      this.cabins.setMatrixAt(i, this.matrix.makeTranslation(this.hub.x + out * cos, this.hub.y + Math.cos(a) * RIM, this.hub.z - out * sin));
     }
     this.cabins.instanceMatrix.needsUpdate = true;
     // Smoke and wings move in steps, like the limbs of the figures.
