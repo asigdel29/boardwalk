@@ -119,7 +119,7 @@ function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: 
   );
 }
 
-/** What the guide says, and the orders for the guide. */
+/** What the guide says, and the orders for the guide. Without the text, the name of the sign stays. */
 function Guide({ tour: { id, here }, useKey }: { tour: NonNullable<Hud['tour']>; useKey: string }) {
   const [words, setWords] = useState('');
   useEffect(() => {
@@ -128,7 +128,7 @@ function Guide({ tour: { id, here }, useKey }: { tour: NonNullable<Hud['tour']>;
   }, [id]);
   return (
     <section className="status guide" aria-label={say('Guided tour')}>
-      <p role="status">{here ? words : say('Next sign: {0}', signText(id))}</p>
+      <p role="status">{here ? words || signText(id) : say('Next sign: {0}', signText(id))}</p>
       {here && <button type="button" onClick={() => game.use()}>{say('Read')} <kbd>{useKey}</kbd></button>}
       <button type="button" onClick={() => game.skip()}>{say('Next')}</button>
       <button type="button" onClick={() => game.toggleTour()}>{say('Stop')}</button>
