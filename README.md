@@ -208,7 +208,7 @@ boardwalk/
 - After a yes, PostHog also gets the seconds that the player spent on each tile, and the places of clicks on the page.
 - After a no, the cookie has only the word `no`.
 - The relay knows a page by a random number, which the page forgets when it closes. The relay uses the address of a visitor only to count the guests from one address, and keeps it only during the connection.
-- The browser keeps the choices about sound, music and language, the changed keys the lost pieces that the player has found, and that the player knows the tour. The site does not send them.
+- The browser keeps the choices about sound, music and language, the changed keys, the lost pieces that the player has found, and that the player knows the tour. The site does not send them.
 - A browser with Global Privacy Control gives a no at each visit, without a question.
 - The error log has no data about the visitor, so it also works without a yes. The server of the site sends a copy to PostHog if `VITE_POSTHOG_KEY` is there.
 
