@@ -1,15 +1,16 @@
-// The city on the page: orders chunks from the workers, keeps the near ones in full detail and answers collision queries.
+// The city on the page: orders chunks from the workers, and keeps the near ones in full detail.
 import { Group, Mesh, Sphere, Vector3 } from 'three/webgpu';
 import type { BufferAttribute } from 'three/webgpu';
-import type { Blocker, Built } from './buildings';
+import type { Built } from './buildings';
 import type { Order } from './builder.worker';
-import { CHUNK, COLS, DEPTH, TILE, apart, closeBox, toTile } from './city';
+import { CHUNK, COLS, DEPTH, TILE, apart } from './city';
 import type { Point } from './city';
 import { LEVELS, unpack } from './kit';
 import type { Lamp } from './kit';
 import { report } from './report';
 import { view } from './shade';
 import { cityMaterial } from './surface';
+import { Walls } from './walls';
 
 /** First level that stays in memory for the whole city; lower levels exist only near the player. */
 const COARSE = 2;
@@ -29,17 +30,20 @@ const TRIES = 3;
 /** Starts a thread that builds chunks. */
 const hire = (): Worker => new Worker(new URL('./builder.worker.ts', import.meta.url), { type: 'module' });
 
+/** The city: its chunks arrive from worker threads, one after the other. */
 export class City {
   /** Scene node that holds every chunk. */
   readonly node = new Group();
   /** Tops of chimneys, where smoke rises. */
   readonly chimneys: Vector3[] = [];
+  /** Boxes that stop walkers, the camera and taps. */
+  readonly walls = new Walls();
   /** Every lamp that burns at night. */
   readonly lamps: Lamp[] = [];
   /** Part of the city that is ready, from 0 to 1. */
   ready = 0;
+  /** Chunks that are in the scene, the workers without work, the orders that wait, and the number of orders that are done. */
   private readonly tiles: Tile[] = [];
-  private readonly grid = new Map<number, Blocker[]>();
   private readonly idle: Worker[] = [];
   private jobs: Job[] = [];
   private done = 0;
@@ -65,16 +69,7 @@ export class City {
       if (full) tile.details = 'ordered';
       this.jobs.push({
         order: { chunk: [tile.x, tile.y], from: full ? 0 : COARSE, to: LEVELS.length },
-        take: (built) => {
-          for (const blocker of built.blockers) this.addBlocker(blocker);
-          for (const [cx, cy, cz] of built.chimneys) this.chimneys.push(new Vector3(cx, cy, cz));
-          this.lamps.push(...built.lamps);
-          const meshes = this.show(built, true);
-          tile.coarse = meshes.filter((m) => m.userData.level >= COARSE);
-          tile.fine = meshes.filter((m) => m.userData.level < COARSE);
-          if (full) tile.details = 'here';
-          tick();
-        },
+        take: (built) => { this.settle(tile, built); tick(); },
       });
     }
     this.work();
@@ -100,36 +95,15 @@ export class City {
     }
   }
 
-  /** Boxes that touch a square of tiles around a point. */
-  near(p: Point): Blocker[] {
-    const found = new Set<Blocker>();
-    for (let y = toTile(p.z) - 1; y <= toTile(p.z) + 1; y++) {
-      for (let x = toTile(p.x) - 1; x <= toTile(p.x) + 1; x++) {
-        for (const blocker of this.grid.get(y * COLS + x) ?? []) found.add(blocker);
-      }
-    }
-    return [...found];
-  }
-
-  /** Distance along a ray to the nearest box, or the limit if nothing is in the way. */
-  castRay(from: Vector3, way: Vector3, limit: number): number {
-    const flat = Math.hypot(way.x, way.z);
-    const seen = new Set<Blocker>();
-    // The ray visits the tiles under it in steps of half a tile.
-    for (let t = 0; t <= limit; t += TILE / 2 / Math.max(flat, 0.05)) {
-      const x = toTile(from.x + way.x * t);
-      const y = toTile(from.z + way.z * t);
-      if (x < -1 || y < -1 || x > COLS || y > DEPTH) {
-        if (seen.size) break;
-        continue;
-      }
-      for (const b of this.near({ x: from.x + way.x * t, z: from.z + way.z * t })) {
-        if (seen.has(b)) continue;
-        seen.add(b);
-        limit = Math.min(limit, meet(from, way, b, limit));
-      }
-    }
-    return limit;
+  /** Takes a chunk when it comes for the first time: its boxes, its chimneys, its lamps and its meshes. */
+  private settle(tile: Tile, built: Built): void {
+    for (const blocker of built.blockers) this.walls.add(blocker);
+    this.chimneys.push(...built.chimneys.map((top) => new Vector3(...top)));
+    this.lamps.push(...built.lamps);
+    const meshes = this.show(built, true);
+    tile.coarse = meshes.filter((m) => m.userData.level >= COARSE);
+    tile.fine = meshes.filter((m) => m.userData.level < COARSE);
+    if (tile.details === 'ordered') tile.details = 'here';
   }
 
   /** Orders the small solids of a chunk. */
@@ -197,20 +171,6 @@ export class City {
     mesh.visible = size < LEVELS[level];
     mesh.castShadow = mesh.userData.shadows && level > 0 && (level === LEVELS.length - 1 || size < LEVELS[level - 1]);
   }
-
-  /** Files a box under every tile that it touches. */
-  private addBlocker(blocker: Blocker): void {
-    // Water is closed on the map already.
-    if (blocker.height > 0) closeBox(blocker);
-    for (let y = toTile(blocker.z0); y <= toTile(blocker.z1 - 0.001); y++) {
-      for (let x = toTile(blocker.x0); x <= toTile(blocker.x1 - 0.001); x++) {
-        const key = y * COLS + x;
-        const list = this.grid.get(key);
-        if (list) list.push(blocker);
-        else this.grid.set(key, [blocker]);
-      }
-    }
-  }
 }
 
 /** Drops the copy of the solids in main memory after the first draw, when the GPU has its own. */
@@ -221,20 +181,4 @@ function release(mesh: Mesh): void {
     // The empty array keeps its type, which the renderer still asks for.
     (attribute as BufferAttribute).array = attribute.array.slice(0, 0);
   }
-}
-
-/** Distance along a ray to one box, or the limit. */
-function meet(from: Vector3, way: Vector3, b: Blocker, limit: number): number {
-  let enter = 0;
-  let leave = limit;
-  const slab = (o: number, d: number, lo: number, hi: number): void => {
-    const a = (lo - o) / (d || 1e-9);
-    const c = (hi - o) / (d || 1e-9);
-    enter = Math.max(enter, Math.min(a, c));
-    leave = Math.min(leave, Math.max(a, c));
-  };
-  slab(from.x, way.x, b.x0, b.x1);
-  slab(from.z, way.z, b.z0, b.z1);
-  slab(from.y, way.y, -5, b.height);
-  return enter < leave && enter > 0 ? enter : limit;
 }

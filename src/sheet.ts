@@ -3,6 +3,7 @@
 /** Distance between neighbouring points must grow by this factor before the paper tears. */
 const TEAR = 1.55;
 
+/** Fall of the paper in pixels a second for each second. */
 const GRAVITY = 1900;
 
 /** Part of the movement that stays after one step. */
@@ -114,6 +115,18 @@ export class Sheet {
 
   /** Moves the points, pulls neighbours together and tears where that is not enough. */
   private step(): void {
+    this.fall();
+    for (let round = 0; round < ROUNDS; round++) {
+      this.hold();
+      // The order from the top to the bottom lets the pins carry the whole sheet in one round.
+      for (let c = 0; c < this.cells.length; c += 4) for (const [a, b, rest] of BARS) this.pull(this.cells[c + a], this.cells[c + b], rest * this.cell);
+    }
+    this.hold();
+    this.tear();
+  }
+
+  /** Moves each free point by its speed and its weight. */
+  private fall(): void {
     const { place, before, pins } = this;
     for (let i = 0; i < this.count; i++) {
       if (pins[i]) continue;
@@ -123,12 +136,10 @@ export class Sheet {
         before[a] = now;
       }
     }
-    for (let round = 0; round < ROUNDS; round++) {
-      this.hold();
-      // The order from the top to the bottom lets the pins carry the whole sheet in one round.
-      for (let c = 0; c < this.cells.length; c += 4) for (const [a, b, rest] of BARS) this.pull(this.cells[c + a], this.cells[c + b], rest * this.cell);
-    }
-    this.hold();
+  }
+
+  /** Opens the edges of cells that are too long. */
+  private tear(): void {
     let left = HASTE;
     for (let c = 0; c < this.cells.length && left; c += 4) {
       for (let bar = 0; bar < 4 && left; bar++) {

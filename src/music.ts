@@ -16,8 +16,11 @@ const FADE = 1.5;
 /** Seconds from the start of a mood to its first note. */
 const PAUSE = 2;
 
+/** Music that the page plays from notes. Each mood of the game has its own piece. */
 export class Music {
+  /** True if the player wants music. */
   private wanted = recall('music', true);
+  /** Mood of the piece that plays. */
   private mood: Mood | null = null;
   /** Output of the present piece. */
   private bus: GainNode | null = null;

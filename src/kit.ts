@@ -4,14 +4,10 @@ import {
   LatheGeometry, Matrix4, PlaneGeometry, Quaternion, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import * as P from './patterns';
 import { signArea } from './signs';
 
-/** Procedural surface patterns; the numbers are the pattern ids that the ink material reads. */
-export const P = {
-  plain: 0, brick: 1, windows: 2, shingle: 3, stripes: 4, darkMarble: 5, lightMarble: 6, cobble: 7, water: 8, planks: 9,
-  grass: 10, siding: 11, leaves: 12, checker: 13, ashlar: 14, arcade: 15, frieze: 16, mail: 17, cloth: 18, goods: 19,
-  sign: 20, door: 21, metal: 22, fluted: 23, foam: 24, rock: 25, steel: 26, pane: 27, ermine: 28, dirt: 29, lantern: 30,
-} as const;
+export { P };
 
 /** Position or size as [x, y, z] in metres. */
 export type Triple = [number, number, number];
@@ -20,7 +16,7 @@ export type Triple = [number, number, number];
 export type Corner = [number, number];
 
 /** Axis name for round solids. */
-export type Axis = 'x' | 'y' | 'z';
+type Axis = 'x' | 'y' | 'z';
 
 /**
  * Upper size limits of the detail levels, in metres. A solid belongs to the first level with a higher limit than its own,
@@ -49,7 +45,7 @@ export type Lamp = [x: number, z: number, reach: number];
 /** Collects solids and merges them into one geometry with the attributes position, normal, uv and ink. */
 export class Kit {
   /** Places that the builders marked, such as the tops of chimneys, in world coordinates. */
-  readonly marks: Vector3[] = [];
+  readonly marks: Triple[] = [];
   /** Lamps that light the ground around them, as the place and the reach of the light in metres. */
   readonly lights: Lamp[] = [];
   private readonly parts: BufferGeometry[] = [];
@@ -76,7 +72,7 @@ export class Kit {
 
   /** Stores a point of the current builder in world coordinates. */
   mark(x: number, y: number, z: number): void {
-    this.marks.push(new Vector3(x, y, z).applyMatrix4(this.base));
+    this.marks.push(new Vector3(x, y, z).applyMatrix4(this.base).toArray());
   }
 
   /** Adds the light of a lamp at a place of the current builder. */
@@ -315,6 +311,22 @@ function measure(geometry: BufferGeometry): number {
 /** Half floats, or whole ones in browsers from before 2025. */
 const Half = globalThis.Float16Array ?? (Float32Array as unknown as typeof Float16Array);
 
+/** Corners of the triangles of a solid, without the triangles that lie inside one of the walls. */
+function exposed(part: BufferGeometry, walls: Box3[]): ArrayLike<number> & Iterable<number> {
+  const index = part.index!.array;
+  const box = part.boundingBox!;
+  const near = walls.filter((wall) => wall !== box && wall.intersectsBox(box)).map((wall) => wall.clone().expandByScalar(0.003));
+  if (!near.length) return index;
+  const position = part.attributes.position.array;
+  const at = new Vector3();
+  const seen: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const corners = [index[i], index[i + 1], index[i + 2]];
+    if (!near.some((wall) => corners.every((v) => wall.containsPoint(at.fromArray(position, v * 3))))) seen.push(...corners);
+  }
+  return seen;
+}
+
 /** Writes measured solids into one set of arrays, without the triangles that lie inside one of the walls. */
 function pack(parts: BufferGeometry[], walls: Box3[]): Packed {
   const room = parts.reduce((sum, part) => sum + part.attributes.position.count, 0);
@@ -323,44 +335,31 @@ function pack(parts: BufferGeometry[], walls: Box3[]): Packed {
     position: new Float32Array(room * 3), normal: new Int8Array(room * 4), uv: new Half(room * 2),
     ink: new Int16Array(room * 4), part: new Half(room * 4), index: new Uint32Array(corners),
   };
-  const slack = 0.003;
   let vertices = 0;
   let indices = 0;
   for (const part of parts) {
     const position = part.attributes.position.array;
     const normal = part.attributes.normal.array;
     const uv = part.attributes.uv.array;
-    const index = part.index!.array;
-    const box = part.boundingBox!;
-    const near = walls.filter((wall) => wall !== box && wall.intersectsBox(box));
-    const inside = (wall: Box3, v: number): boolean => {
-      const [x, y, z] = [position[v * 3], position[v * 3 + 1], position[v * 3 + 2]];
-      return x >= wall.min.x - slack && x <= wall.max.x + slack && y >= wall.min.y - slack && y <= wall.max.y + slack
-        && z >= wall.min.z - slack && z <= wall.max.z + slack;
-    };
     const ink = (part.userData.ink as number[]).map((n) => Math.round(Math.max(-1, Math.min(1, n)) * 32767));
     const limit = Math.round(part.userData.limit * 32767);
     const middle = part.userData.part as number[];
     const place = new Int32Array(part.attributes.position.count).fill(-1);
-    for (let i = 0; i < index.length; i += 3) {
-      if (near.some((wall) => inside(wall, index[i]) && inside(wall, index[i + 1]) && inside(wall, index[i + 2]))) continue;
-      for (let j = i; j < i + 3; j++) {
-        const v = index[j];
-        if (place[v] < 0) {
-          place[v] = vertices++;
-          const to = place[v];
-          for (let c = 0; c < 3; c++) {
-            out.position[to * 3 + c] = position[v * 3 + c];
-            out.normal[to * 4 + c] = Math.round(normal[v * 3 + c] * 127);
-            out.ink[to * 4 + c] = ink[c];
-          }
-          out.ink[to * 4 + 3] = limit;
-          out.uv[to * 2] = uv[v * 2];
-          out.uv[to * 2 + 1] = uv[v * 2 + 1];
-          out.part.set(middle, to * 4);
+    for (const v of exposed(part, walls)) {
+      if (place[v] < 0) {
+        const to = vertices++;
+        place[v] = to;
+        for (let c = 0; c < 3; c++) {
+          out.position[to * 3 + c] = position[v * 3 + c];
+          out.normal[to * 4 + c] = Math.round(normal[v * 3 + c] * 127);
+          out.ink[to * 4 + c] = ink[c];
         }
-        out.index[indices++] = place[v];
+        out.ink[to * 4 + 3] = limit;
+        out.uv[to * 2] = uv[v * 2];
+        out.uv[to * 2 + 1] = uv[v * 2 + 1];
+        out.part.set(middle, to * 4);
       }
+      out.index[indices++] = place[v];
     }
   }
   return {

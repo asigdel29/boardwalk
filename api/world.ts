@@ -28,6 +28,7 @@ type Guest = { name: string; from: string; socket: WebSocket; heard: number; sta
 /** The guests by slot. */
 const world: (Guest | undefined)[] = Array(CROWD).fill(undefined);
 
+/** Timer of the next snapshot; undefined while nobody is here. */
 let timer: NodeJS.Timeout | undefined;
 
 /** Name of the guest who sends a request. */

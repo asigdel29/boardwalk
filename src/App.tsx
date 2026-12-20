@@ -4,13 +4,14 @@ import { injectSpeedInsights } from '@vercel/speed-insights';
 import { render } from 'preact';
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
-import { centre } from './city';
+import { START, centre } from './city';
 import { CityMap } from './CityMap';
 import { City } from './cityMesh';
 import { Dialog, Help, Question } from './Dialogs';
 import { load, on } from './flags';
-import { Game, RIVALS, START } from './game';
-import type { Hud, Order } from './game';
+import { Game } from './game';
+import type { Hud } from './game';
+import type { Order } from './hands';
 import { KeysPage } from './KeysPage';
 import { Match } from './match';
 import { Menu } from './Menu';
@@ -26,9 +27,10 @@ import { view } from './shade';
 import { drawSigns } from './signs';
 import { SignPage, firstWords } from './SignPage';
 import { SkyChoice } from './SkyChoice';
-import { STOPS, signText } from './tour';
-import type { SignId } from './tour';
-import { answer, asks, lastAnswer, noted } from './visitor';
+import { STOPS, signText } from './stops';
+import type { SignId } from './stops';
+import { PAWNS } from './streets';
+import { answer, asks, lastAnswer, noted, refuses } from './visitor';
 import type { Answer } from './visitor';
 import { LANGUAGES, choose, first, say } from './words';
 import type { Language } from './words';
@@ -62,11 +64,11 @@ function useWindowHeight(): void {
 function Stick() {
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const set = (x: number, y: number): void => {
-    Object.assign(game.stick, { x, y: -y });
+    Object.assign(game.hands.stick, { x, y: -y });
     setKnob({ x, y });
   };
   // The stick goes away when a game of chess starts, also under a thumb.
-  useEffect(() => () => { Object.assign(game.stick, { x: 0, y: 0 }); }, []);
+  useEffect(() => () => { Object.assign(game.hands.stick, { x: 0, y: 0 }); }, []);
   const move = (e: TargetedPointerEvent<HTMLDivElement>): void => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const box = e.currentTarget.getBoundingClientRect();
@@ -99,7 +101,7 @@ async function shoot(framed: boolean): Promise<void> {
 function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: ComponentChildren; onOpen: (open: Open) => void }) {
   const close = (): void => onOpen(null);
   if (open === 'map') return <CityMap game={game} onDone={close} />;
-  if (open === 'keys') return <KeysPage keys={game.keys} onDone={() => onOpen('options')} />;
+  if (open === 'keys') return <KeysPage keys={game.hands.keys} onDone={() => onOpen('options')} />;
   if (open === 'help') return <Help game={game} hand={hud.hand} onDone={close} />;
   if (open === 'options') {
     return (
@@ -112,10 +114,10 @@ function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: 
   }
   const sign = STOPS.find(({ id }) => id === open);
   if (sign) return <SignPage id={sign.id} onDone={close} />;
-  if (hud.captured < RIVALS) return null;
+  if (hud.captured < PAWNS) return null;
   return (
-    <Dialog title={say('Board cleared')} done={say('Play again')} onDone={() => game.restart()}>
-      <p>{say('You took all {0} black pawns.', RIVALS)}</p>
+    <Dialog title={say('Board cleared')} done={say('Play again')} onDone={() => game.streets.restart()}>
+      <p>{say('You took all {0} black pawns.', PAWNS)}</p>
     </Dialog>
   );
 }
@@ -130,15 +132,15 @@ function Guide({ tour: { id, here }, useKey }: { tour: NonNullable<Hud['tour']>;
   return (
     <section className="status guide" aria-label={say('Guided tour')}>
       <p role="status">{here ? words || signText(id) : say('Next sign: {0}', signText(id))}</p>
-      {here && <button type="button" onClick={() => game.use()}>{say('Read')} <kbd>{useKey}</kbd></button>}
+      {here && <button type="button" onClick={() => game.order('use')}>{say('Read')} <kbd>{useKey}</kbd></button>}
       <button type="button" onClick={() => game.skip()}>{say('Next')}</button>
-      <button type="button" onClick={() => game.toggleTour()}>{say('Stop')}</button>
+      <button type="button" onClick={() => game.order('tour')}>{say('Stop')}</button>
     </section>
   );
 }
 
 /** Calls the guide. */
-const TourButton = () => on('tour') && <button type="button" onClick={() => game.toggleTour()}>{say('Guided tour')} <kbd>{game.keys.name('tour')}</kbd></button>;
+const TourButton = () => on('tour') && <button type="button" onClick={() => game.order('tour')}>{say('Guided tour')} <kbd>{game.hands.keys.name('tour')}</kbd></button>;
 
 /** Controls over the picture: the stick, the buttons, and the line about the game of chess; or the guide. */
 function Controls({ hud: { chess, near, riding, useKey, tour } }: { hud: Hud }) {
@@ -155,8 +157,8 @@ function Controls({ hud: { chess, near, riding, useKey, tour } }: { hud: Hud }) 
       )}
       <div className="pad">
         {chess === null && <TourButton />}
-        {use && <button type="button" onClick={() => game.use()}>{use} <kbd>{useKey}</kbd></button>}
-        {chess === null && <button type="button" className="touch" onPointerDown={() => game.strikeOrHop()}>{say(riding ? 'Jump' : 'Sword')}</button>}
+        {use && <button type="button" onClick={() => game.order('use')}>{use} <kbd>{useKey}</kbd></button>}
+        {chess === null && <button type="button" className="touch" onPointerDown={() => game.order('strike')}>{say(riding ? 'Jump' : 'Sword')}</button>}
       </div>
     </>
   );
@@ -171,12 +173,8 @@ function Notice({ given, hud, onAnswer }: { given: Answer; hud: Hud; onAnswer: (
 /** Choices about sound, music and language; the children come after them. */
 function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onSound: (on: boolean) => void; onLanguage: (language: Language) => void; children: ComponentChildren }) {
   const [music, setMusic] = useState(game.feel.music.on);
-  const [language, setLanguage] = useState(first);
   const speak = (next: Language): void => {
-    choose(next).then(() => {
-      setLanguage(next);
-      onLanguage(next);
-    }).catch(report);
+    choose(next).then(() => onLanguage(next)).catch(report);
   };
   return (
     <>
@@ -187,7 +185,7 @@ function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onS
       }} /> {say('Music')}</label>}
       <label>
         {say('Language')}
-        <select value={language} onChange={(e) => speak(e.currentTarget.value as Language)}>
+        <select value={document.documentElement.lang} onChange={(e) => speak(e.currentTarget.value as Language)}>
           {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
         </select>
       </label>
@@ -207,10 +205,10 @@ function allowed(order: Order, photo: boolean): boolean {
   return photo ? ['photo', 'shot', 'pixels', 'sound', 'music'].includes(order) : order !== 'photo' || on('photo');
 }
 
+/** The whole page: the menu, the picture, the controls and the dialogs. */
 function App({ paper }: { paper: Paper }) {
   const [iso, setIso] = useState(false);
   const [fine, setFine] = useState(true);
-  const [shut, setShut] = useState(true);
   const [open, setOpen] = useState<Open>(null);
   const [hud, setHud] = useState<Hud>(() => game.hud());
   const [broken, setBroken] = useState(false);
@@ -223,7 +221,7 @@ function App({ paper }: { paper: Paper }) {
   useWindowHeight();
   // With a controller, the focus always has a frame.
   document.body.dataset.hand = hud.hand;
-  game.iso = iso;
+  game.eye.iso = iso;
   picture.scale = devicePixelRatio / blockFor(fine ? FINE : CHUNKY);
 
   /** Switches the sound. */
@@ -250,7 +248,6 @@ function App({ paper }: { paper: Paper }) {
       setBroken(true);
     });
     void paper.opened.then(() => {
-      setShut(false);
       game.open = true;
       game.feel.sound.wake();
       game.welcome();
@@ -262,7 +259,7 @@ function App({ paper }: { paper: Paper }) {
     const press = (e: KeyboardEvent): void => {
       if (e.code !== 'Escape') return;
       setOpen(null);
-      if (game.photo) game.togglePhoto();
+      if (game.eye.photo) game.togglePhoto();
     };
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
@@ -283,12 +280,10 @@ function App({ paper }: { paper: Paper }) {
     if (allowed(order, hud.photo)) orders[order]?.();
   };
   game.onRead = setOpen;
-  const commands = [
-    { name: say('Isometric view'), key: game.keys.name('iso'), on: iso, run: orders.iso! },
-    { name: say('Big pixels'), key: game.keys.name('pixels'), on: !fine, run: orders.pixels! },
-    { name: say('Photo mode'), key: game.keys.name('photo'), on: hud.photo, run: orders.photo!, gone: !on('photo') },
-    { name: say('Map'), key: game.keys.name('map'), on: open === 'map', run: orders.map! },
-  ];
+  const { keys } = game.hands;
+  const commands = ([
+    ['iso', say('Isometric view'), iso], ['pixels', say('Big pixels'), !fine], ['photo', say('Photo mode'), hud.photo], ['map', say('Map'), open === 'map'],
+  ] as const).filter(([order]) => allowed(order, false)).map(([order, name, on]) => ({ name, key: keys.name(order), on, run: orders[order]! }));
   return (
     <>
       {!hud.photo && <Menu hud={hud} view={commands} open={open} onOpen={(page) => setOpen(open === page ? null : page)} />}
@@ -296,7 +291,7 @@ function App({ paper }: { paper: Paper }) {
       {hud.photo
         ? <><Stick /><PhotoBar game={game} framed={framed} onFrame={setFramed} onTake={orders.shot!} onDone={orders.photo!} /></>
         : <Controls hud={hud} />}
-      {!shut && <Notice given={given} hud={hud} onAnswer={decide} />}
+      {game.open && <Notice given={given} hud={hud} onAnswer={decide} />}
       {broken ? (
         <Dialog title={say('The picture stopped')} done={say('Try again')} onDone={() => location.reload()}>
           <p>{say('The graphics processor of this device is not available to the page.')}</p>
@@ -313,7 +308,7 @@ if (matchMedia('(pointer: coarse)').matches) view.thrift.value = 1.6;
 export function start(paper: Paper): void {
   render(<App paper={paper} />, document.getElementById('root')!);
   // Vercel counts visits and measures loading times without cookies. The numbers wait until the page is there.
-  if (import.meta.env.DEV || (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
+  if (import.meta.env.DEV || refuses) return;
   const names = import.meta.env.VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG;
   void paper.opened.then(() => {
     inject({}, names);

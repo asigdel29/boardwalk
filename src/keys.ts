@@ -25,6 +25,7 @@ export const WAYS: Partial<Record<Action, [number, number]>> = { forward: [0, 1]
 
 /** The key of each action, with the changes of the player. */
 export class Keys {
+  /** Code of the key for each action. */
   private codes: Record<Action, string> = { ...FIRST };
   /** Letters on the keys of this keyboard, by place: the first letter row starts with Q, A or another letter. */
   private readonly letters = new Map<string, string>();

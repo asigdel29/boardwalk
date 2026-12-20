@@ -16,9 +16,12 @@ export const asks = Boolean(KEY);
 /** Value of the cookie: the number of a visitor who said yes, or the word "no". */
 const kept = (): string | undefined => /(?:^|; )visitor=([0-9a-f-]{36}|no)/.exec(document.cookie)?.[1];
 
+/** True if the browser asks all sites not to track, with Global Privacy Control. */
+export const refuses = Boolean((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl);
+
 /** Reads the answer that the visitor gave before. A browser with Global Privacy Control says no at each visit. */
 export function lastAnswer(): Answer {
-  if ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl) return 'no';
+  if (refuses) return 'no';
   const value = kept();
   return value ? (value === 'no' ? 'no' : 'yes') : null;
 }
@@ -35,7 +38,7 @@ export function answer(given: 'yes' | 'no', heat: Game['heat']): Promise<void> {
 
 /** Does the work for one answer. */
 async function keep(given: 'yes' | 'no', heat: Game['heat']): Promise<void> {
-  // A no counts at once, also without a connection. The server then makes the cookie last longer.
+  // A no counts at once, also without a connection. The life of the cookie is the same as in api/consent.ts.
   if (given === 'no') document.cookie = 'visitor=no; path=/; max-age=15552000; secure; samesite=lax';
   try {
     const reply = await fetch(`/api/consent?answer=${given}`, { method: 'POST', signal: AbortSignal.timeout(5000) });

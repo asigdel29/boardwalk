@@ -4,6 +4,7 @@ import { report } from './report';
 import './style.css';
 import { first, speak } from './words';
 
+/** The game, which loads behind the paper. */
 const app = import('./App');
 // The paper waits for its language. Without the file of the language, the page is in English.
 void speak(first()).catch(report).then(() => {

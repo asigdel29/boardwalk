@@ -6,14 +6,16 @@ import {
 import type { WebGPURenderer } from 'three/webgpu';
 import { smoothstep, texture, uv, vec2, vec4 } from 'three/tsl';
 import { COLS, DEPTH, TILE } from './city';
+import type { Point } from './city';
 import type { Lamp } from './kit';
 import { air, inkTime } from './shade';
 import type { Node } from './shade';
+import { CARS } from './streets';
 
-/** Pixels on a side of the map, room for lamps that stand and for lights that move, and the size of a headlight. */
+/** Pixels on a side of the map, room for lamps that stand and for the lights of the cars and of the player, and the size of a headlight. */
 const SIDE = 512;
 const STANDING = 1800;
-const MOVING = 48;
+const MOVING = CARS + 1;
 const BEAM = new Vector3(7, 1, 17);
 
 /** Width and depth of the city in metres. */
@@ -33,7 +35,9 @@ function pools(room: number): InstancedMesh {
   return Object.assign(new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material, room), { frustumCulled: false, count: 0 });
 }
 
+/** Light of the lamps and headlights at night, drawn from above into one small picture of the map. One picture costs less than a light for each lamp. */
 export class Lamps {
+  /** The picture, the camera that looks down on the map, and the pools of light. */
   private readonly map = new RenderTarget(SIDE, SIDE, { format: RedFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
   private readonly eye = new OrthographicCamera(-WIDE / 2, WIDE / 2, DEEP / 2, -DEEP / 2, 1, 100);
   private readonly standing = pools(STANDING);
@@ -48,7 +52,7 @@ export class Lamps {
   }
 
   /** Draws the map, with a long pool before each thing that moves. The list of lamps that stand grows while the city comes. */
-  draw(renderer: WebGPURenderer, lamps: Lamp[], things: { at: { x: number; z: number }; heading: number }[]): void {
+  draw(renderer: WebGPURenderer, lamps: Lamp[], things: { at: Point; heading: number }[]): void {
     const { standing, moving } = this;
     for (; standing.count < Math.min(lamps.length, STANDING); standing.count++) {
       const [x, z, reach] = lamps[standing.count];

@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { COLS, DEPTH, TILE } from './city';
 import { Dialog } from './Dialogs';
 import { on } from './flags';
-import { RIVALS } from './game';
 import type { Game } from './game';
 import { PIECES, squareOf } from './pieces';
 import { PLAN, drawMark, drawPlan } from './plan';
 import type { Mark } from './plan';
-import { STOPS, signFoot } from './tour';
+import { STOPS, signFoot } from './stops';
+import { PAWNS } from './streets';
 import { say } from './words';
 
 /** Milliseconds between two drawings of the marks. */
@@ -20,12 +20,13 @@ function marks(game: Game): Mark[] {
     ...STOPS.map((stop): Mark => ({ kind: 'sign', at: signFoot(stop) })),
     ...(on('pieces') ? PIECES : []).map((at, i): Mark => ({ kind: game.pieces.found.has(i) ? 'found' : 'lost', at })),
     ...game.rides.map(({ at }): Mark => ({ kind: 'ride', at })),
-    ...game.rivals.filter(({ burst }) => !burst).map(({ walker }): Mark => ({ kind: 'pawn', at: walker.at })),
+    ...game.streets.standing.map(({ at }): Mark => ({ kind: 'pawn', at })),
     ...game.link.guests.seen.map((at): Mark => ({ kind: 'guest', at })),
     { kind: 'you', at: game.hero, heading: game.heading },
   ];
 }
 
+/** Dialog with the map of the city, where the player is, and the time that players spent on each tile. */
 export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [warm, setWarm] = useState(false);
@@ -40,7 +41,6 @@ export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
     const timer = setInterval(draw, BEAT);
     return () => clearInterval(timer);
   }, [game, warm]);
-  const left = game.rivals.filter(({ burst }) => !burst).length;
   return (
     <Dialog kind="map" title={say('You are on {0}', squareOf(game.hero))} done={say('Done')} onDone={onDone}>
       <canvas
@@ -51,7 +51,7 @@ export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
           onDone();
         }}
       />
-      <p>{say('{0} of {1} lost pieces of White found. {2} of {3} black pawns left. A diamond is a horse or a bike. Tap the map to walk there.', game.pieces.found.size, PIECES.length, left, RIVALS)}</p>
+      <p>{say('{0} of {1} lost pieces of White found. {2} of {3} black pawns left. A diamond is a horse or a bike. Tap the map to walk there.', game.pieces.found.size, PIECES.length, game.streets.standing.length, PAWNS)}</p>
       {on('heat') && <label className="tick"><input type="checkbox" checked={warm} onChange={(e) => setWarm(e.currentTarget.checked)} /> {say('Where players go')}</label>}
     </Dialog>
   );

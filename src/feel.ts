@@ -1,5 +1,6 @@
 // What the player feels: for each hit, jump and landing a sound, a vibration of the phone or the controller, and a short stop, a star or a shake of the picture.
 import { Vector3 } from 'three/webgpu';
+import type { Place } from './city';
 import { Music } from './music';
 import { Pad } from './pad';
 import { Sound } from './sound';
@@ -15,7 +16,9 @@ const STAR = 0.06;
 /** Shortest time in seconds between two stars, so that the picture never flashes more than two times a second. */
 const REST = 0.5;
 
+/** What the player hears and feels: sounds, music, the shake of the picture and of the controller, and the star of a hit. */
 export class Feel {
+  /** The four outputs of the game: single sounds, music, sounds with a place in the city, and the controller. */
   readonly sound = new Sound();
   readonly music = new Music(this.sound);
   readonly space = new Space(this.sound);
@@ -50,7 +53,7 @@ export class Feel {
   }
 
   /** A blade or a wheel meets a body. */
-  hit(at: { x: number; y: number; z: number }): void {
+  hit(at: Place): void {
     this.spot.set(at.x, at.y + 1.2, at.z);
     this.stop = STOP;
     if (!CALM.matches) {

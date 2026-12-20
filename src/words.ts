@@ -5,6 +5,7 @@ import type { Text } from './words/text.ts';
 /** Languages, with their own names. */
 export const LANGUAGES = { en: 'English', es: 'Español', fr: 'Français', de: 'Deutsch', pt: 'Português' };
 
+/** Code of a language that the page has. */
 export type Language = keyof typeof LANGUAGES;
 
 /** Files of the languages. The page loads only the one that it shows. */

@@ -1,9 +1,9 @@
 // The ears of the player: each thing in the city sounds from its place, behind walls it is dull, and the streets answer with an echo.
+import { SIDES, clamp } from './city.ts';
+import type { Place } from './city.ts';
 import type { Sky } from './sky';
 import type { Sound } from './sound';
-
-/** Place in metres. */
-type Place = { x: number; y: number; z: number };
+import type { Walls } from './walls';
 
 /**
  * How each kind of thing sounds. A motor hums with a pitch that grows with the speed. The others make a short noise after each
@@ -38,7 +38,7 @@ export function around(ear: Place, yaw: number, at: Place): [right: number, up: 
 }
 
 /** Factor of the pitch of a thing whose distance grows by a speed in m/s: below 1 when it goes away. */
-export const shift = (away: number): number => SOUND_SPEED / (SOUND_SPEED + Math.max(-60, Math.min(60, away)));
+export const shift = (away: number): number => SOUND_SPEED / (SOUND_SPEED + clamp(away, -60, 60));
 
 /** The nearest things in reach, with their distances, the nearest one first. */
 export function nearest(things: Thing[], ear: Place): { thing: Thing; far: number }[] {
@@ -53,6 +53,7 @@ export function nearest(things: Thing[], ear: Place): { thing: Thing; far: numbe
 class Voice {
   /** Its sounds go in here: through the wall, and then to a place around the head. */
   readonly wall: BiquadFilterNode;
+  /** Place around the head, and the sound of a motor that runs all the time. */
   private readonly place: PannerNode;
   private readonly motor: OscillatorNode | null = null;
   /** Place and distance a moment ago, and the metres since the last noise. */
@@ -106,10 +107,9 @@ class Voice {
   }
 }
 
-/** What the ears need from the city: the distance along a ray to the nearest wall, or the limit. */
-export type Walls = (from: Place, way: Place, limit: number) => number;
-
+/** Sounds that have a place: they come from their side, get weaker with distance and become dull behind walls. */
 export class Space {
+  /** Sounds of the things near the player, by the key of the thing. */
   private readonly voices = new Map<string, Voice>();
   /** Loudness of the rain, of the wind and of the echo. */
   private air: { rain: GainNode; wind: GainNode; echo: GainNode } | null = null;
@@ -123,9 +123,9 @@ export class Space {
   }
 
   /** Hears the city for a moment of dt seconds. `lost` has the places of the lost pieces. */
-  step(dt: number, ear: Place, yaw: number, things: Thing[], lost: Place[], sky: Sky, walls: Walls): void {
+  step(dt: number, ear: Place, yaw: number, things: Thing[], lost: Place[], sky: Sky, walls: Pick<Walls, 'castRay'>): void {
     const { context, out } = this.sound;
-    if (!context || !out || !this.sound.on) return;
+    if (!context || !out) return;
     this.air ??= this.breathe(context, out);
     const now = context.currentTime;
     this.air.rain.gain.setTargetAtTime(sky.air.rain * 0.06, now, 0.3);
@@ -142,10 +142,10 @@ export class Space {
       const voice = this.voices.get(thing.key) ?? new Voice(this.sound, context, out, thing, far);
       this.voices.set(thing.key, voice);
       const way = { x: (thing.at.x - ear.x) / (far || 1), y: 0, z: (thing.at.z - ear.z) / (far || 1) };
-      voice.step(thing, far, around(ear, yaw, thing.at), walls(ear, way, far) > far - 1, dt);
+      voice.step(thing, far, around(ear, yaw, thing.at), walls.castRay(ear, way, far) > far - 1, dt);
     }
     // Walls on all sides make a strong echo, and an open place makes none.
-    const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => 1 - walls(ear, { x, y: 0, z }, 16) / 16);
+    const sides = SIDES.map(([x, z]) => 1 - walls.castRay(ear, { x, y: 0, z }, 16) / 16);
     this.air.echo.gain.setTargetAtTime(sides.reduce((sum, n) => sum + n, 0) * 0.16, now, 0.4);
     this.callOut(dt, ear, yaw, lost, sky);
   }
@@ -163,7 +163,7 @@ export class Space {
     this.call -= dt;
     this.sign -= dt;
     if (this.call < 0 && sky.air.rain + sky.air.snow < 0.1) {
-      const night = sky.light().lamps > 0.5;
+      const { night } = sky;
       this.call = night ? 1.2 + Math.random() * 2 : 3 + Math.random() * 6;
       const angle = Math.random() * Math.PI * 2;
       const out = this.at([Math.sin(angle) * 14, night ? -1 : 7, Math.cos(angle) * 14]);

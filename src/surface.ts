@@ -1,13 +1,13 @@
 // Surface engraving: one procedural material that draws every pattern of the world from a few numbers per vertex.
 import { InstancedMesh, MeshLambertNodeMaterial } from 'three/webgpu';
-import type { BufferGeometry } from 'three/webgpu';
+import type { BufferGeometry, Vector3 } from 'three/webgpu';
 import {
   Fn, If, abs, attribute, clamp, exp2, float, floor, fract, log2, fwidth, length, max, min, mix, mod, mx_noise_float, normalGeometry, normalView, normalWorld, positionGeometry,
   positionWorld, select, sin, smoothstep, sqrt, step, texture, uv, vec2, vec3,
 } from 'three/tsl';
 import { P } from './kit';
 import type { Kit } from './kit';
-import { air, cellNoise, inkTime, ticks, view, within } from './shade';
+import { air, cellNoise, ticks, view, within } from './shade';
 import type { Node } from './shade';
 import { signTexture } from './signs';
 
@@ -16,6 +16,20 @@ const rule = (c: Node, width: Node): Node => {
   const distance = abs(fract(c.add(0.5)).sub(0.5));
   return mix(step(distance, width.mul(0.5)), 0.16, smoothstep(0.15, 0.28, width));
 };
+
+/** Bricks, blocks or tiles of one size, with every second row half a tile further: the place in a tile, its number and the joints. */
+const bond = (p: Node, w: Node, across: number, up: number): { size: Node; f: Node; n: Node; joints: Node } => {
+  const size = vec2(across, up);
+  const row = p.y.div(size.y);
+  const column = p.x.div(size.x).add(mod(floor(row), 2).mul(0.5));
+  return {
+    size, f: fract(vec2(column, row)), n: cellNoise(vec2(floor(column), floor(row))),
+    joints: max(rule(row, w.y.div(size.y)), rule(column, w.x.div(size.x))),
+  };
+};
+
+/** Share of a detail that shows: 1 near the camera, and 0 where a pixel covers more than the second limit in metres. */
+const near = (pixel: Node, full: number, gone: number): Node => float(1).sub(smoothstep(full, gone, pixel));
 
 /** Short dashes strewn over a surface: 1 on a dash and 0 off it. */
 const flecks = (p: Node, width: Node, size: [number, number], density: Node | number): Node => {
@@ -107,31 +121,22 @@ const engrave = (): Node => {
   const foot: Node = float(1).sub(smoothstep(0.05, 1.5, p.y)).mul(0.3).toVar();
 
   If(is(P.brick), () => {
-    const size = vec2(0.64, 0.27);
-    const row = p.y.div(size.y);
-    const column = p.x.div(size.x).add(mod(floor(row), 2).mul(0.5));
-    const n = cellNoise(vec2(floor(column), floor(row)));
-    const lines = max(rule(row, w.y.div(size.y)), rule(column, w.x.div(size.x)));
+    const { n, joints } = bond(p, w, 0.64, 0.27);
     const hatch = step(fract(p.x.add(p.y).div(0.085)), 0.45).mul(within(n, 0.8, 0.88));
     const dark = step(0.88, n).mul(0.55);
     // The engraver leaves some of the wall blank.
     const bare = smoothstep(0.12, 0.2, mx_noise_float(vec3(p.mul(0.45), 3))).mul(0.85);
-    const detail = float(1).sub(smoothstep(0.05, 0.1, px));
-    const course = float(1).sub(lines.mul(float(1).sub(bare)));
+    const detail = near(px, 0.05, 0.1);
+    const course = float(1).sub(joints.mul(float(1).sub(bare)));
     out.assign(tone.mul(course).mul(float(1).sub(max(dark, hatch.mul(detail)))).sub(foot));
   }).ElseIf(is(P.ashlar), () => {
-    const size = vec2(1.15, 0.58);
-    const row = p.y.div(size.y);
-    const column = p.x.div(size.x).add(mod(floor(row), 2).mul(0.5));
-    const f = fract(vec2(column, row));
-    const n = cellNoise(vec2(floor(column), floor(row)));
-    const lines = max(rule(row, w.y.div(size.y)), rule(column, w.x.div(size.x)));
-    const near = float(1).sub(smoothstep(0.03, 0.06, px));
+    const { f, n, joints } = bond(p, w, 1.15, 0.58);
+    const detail = near(px, 0.03, 0.06);
     // Worn lower and right edge of each block.
-    const shade = max(within(f.y, 0.05, 0.16), within(f.x, 0.88, 0.95)).mul(0.55).mul(near);
-    const pits = flecks(p.add(n.mul(9)), w, [0.17, 0.07], 0.2).mul(step(n, 0.55)).mul(near);
+    const shade = max(within(f.y, 0.05, 0.16), within(f.x, 0.88, 0.95)).mul(0.55).mul(detail);
+    const pits = flecks(p.add(n.mul(9)), w, [0.17, 0.07], 0.2).mul(step(n, 0.55)).mul(detail);
     const dark = step(0.86, n).mul(0.4);
-    out.assign(tone.mul(float(1).sub(lines)).mul(float(1).sub(max(max(shade, pits), dark))).sub(foot));
+    out.assign(tone.mul(float(1).sub(joints)).mul(float(1).sub(max(max(shade, pits), dark))).sub(foot));
   }).ElseIf(is(P.windows).or(is(P.arcade)), () => {
     const c = vec2(p.x.div(1.6).add(0.5), p.y.div(2.4));
     const cell = floor(c);
@@ -159,11 +164,11 @@ const engrave = (): Node => {
     wall.assign(mix(wall, 1, max(max(sill, key), frame)));
     wall.assign(mix(wall, 0, border));
     const fine = mix(wall, inside, opening);
-    const simple = mix(tone, float(1).sub(tone), step(side, 0.43).mul(within(q.y, 0.67, 2.0)));
+    const open = step(side, 0.43).mul(within(q.y, 0.67, 2.0));
+    const simple = mix(tone, float(1).sub(tone), open);
     const reach = w.x.div(1.6).toVar();
     const middle = mix(fine, simple, smoothstep(0.045, 0.07, reach));
     out.assign(mix(middle, mix(tone, float(1).sub(tone), 0.3), smoothstep(0.3, 0.6, reach)));
-    const open = step(side, 0.43).mul(within(q.y, 0.67, 2.0));
     glow.assign(mix(mix(room.y.mul(opening).mul(bars.oneMinus()), roomLight(n).mul(open), smoothstep(0.045, 0.07, reach)), 0, smoothstep(0.3, 0.6, reach)));
   }).ElseIf(is(P.pane), () => {
     const room = glass(p, fract(abs(ink.z).mul(97.31)), 0.42, 1.15);
@@ -173,16 +178,12 @@ const engrave = (): Node => {
     out.assign(1);
     glow.assign(step(0.02, air.lamps));
   }).ElseIf(is(P.shingle), () => {
-    const size = vec2(0.46, 0.42);
-    const row = p.y.div(size.y);
-    const column = p.x.div(size.x).add(mod(floor(row), 2).mul(0.5));
-    const f = fract(vec2(column, row));
+    const { size, f, n } = bond(p, w, 0.46, 0.42);
     const across = f.x.sub(0.5).mul(2);
     // Each tile hangs down as a round scale.
     const lip = f.y.sub(across.mul(across).mul(0.5));
     const scale = step(abs(lip), max(0.06, w.y.div(size.y).mul(0.6)));
     const seam = step(abs(across).oneMinus().abs(), w.x.div(size.x)).mul(step(0.45, f.y));
-    const n = cellNoise(vec2(floor(column), floor(row)));
     const shade = tone.add(step(0.86, n).mul(0.35)).sub(step(n, 0.12).mul(0.25));
     const far = smoothstep(0.16, 0.3, max(w.y.div(size.y), w.x.div(size.x)));
     const lines = max(scale, seam);
@@ -198,11 +199,11 @@ const engrave = (): Node => {
     const bend = mx_noise_float(vec3(q.mul(vec2(0.35, 0.6)), 1));
     const strokes = flecks(q.add(vec2(0, bend.mul(0.9))), max(gw, w), [0.9, 0.24], 0.42);
     const cloud = smoothstep(-0.15, 0.25, mx_noise_float(vec3(q.mul(0.28), 7)));
-    out.assign(max(strokes.mul(cloud), veins(bend.sub(0.05), gpx.add(px), 0.5).mul(float(1).sub(smoothstep(0.1, 0.2, gpx)))).add(gloss(normalWorld, 0.3)));
+    out.assign(max(strokes.mul(cloud), veins(bend.sub(0.05), gpx.add(px), 0.5).mul(near(gpx, 0.1, 0.2))).add(gloss(normalWorld, 0.3)));
   }).ElseIf(is(P.lightMarble), () => {
     const q = vec3(ground.x.sub(body.y.mul(0.5)), body.y.mul(0.8), ground.y);
     const field = mx_noise_float(q.mul(0.42)).add(mx_noise_float(q.mul(1.5)).mul(0.28));
-    const thin = float(1).sub(smoothstep(0.08, 0.16, gpx.add(px).mul(0.5)));
+    const thin = near(gpx.add(px).mul(0.5), 0.08, 0.16);
     const line = max(veins(field, gpx.add(px), 0.3), veins(field.sub(0.19), gpx.add(px), 0.3).mul(step(0, mx_noise_float(q.mul(0.9)))));
     const dust = flecks(q.xz, max(gw, w), [0.5, 0.2], 0.05);
     out.assign(tone.sub(max(line, dust).mul(thin)));
@@ -221,11 +222,11 @@ const engrave = (): Node => {
     const inset = step(abs(rim.sub(0.4)), max(cw.x, cw.y).mul(0.5));
     const diamond = step(abs(abs(f.x.sub(0.5)).add(abs(f.y.sub(0.5))).sub(0.3)), max(cw.x, cw.y).mul(0.7));
     const crack = veins(mx_noise_float(vec3(ground.mul(0.8), 2)), gpx, 0.5).mul(step(0.7, fract(n.mul(5.7))));
-    const near = float(1).sub(smoothstep(0.05, 0.09, gpx));
+    const detail = near(gpx, 0.05, 0.09);
     const road = tone.greaterThan(0.6);
     const ornament = select(road, select(n.lessThan(0.22), setts, select(n.lessThan(0.34), max(inset, diamond), crack)), crack.mul(step(0.5, n)));
     const base = select(road, mix(float(1), 0.84, odd), mix(float(1), 0.94, odd));
-    out.assign(base.mul(float(1).sub(max(lines, ornament.mul(near)))));
+    out.assign(base.mul(float(1).sub(max(lines, ornament.mul(detail)))));
   }).ElseIf(is(P.water), () => {
     // Ripples are short pieces of contour lines in a noise field that moves in steps.
     const drift = ticks(4);
@@ -253,14 +254,14 @@ const engrave = (): Node => {
     const board = floor(c);
     const n = cellNoise(vec2(board, 3));
     const joint = rule(p.y.div(2.6).add(n), w.y.div(2.6));
-    const near = float(1).sub(smoothstep(0.03, 0.06, px));
-    const grain = flecks(vec2(p.y.add(n.mul(5)), p.x), vec2(w.y, w.x), [0.7, 0.1], 0.22).mul(near);
-    out.assign(tone.mul(float(1).sub(max(rule(c, w.x.div(0.42)), max(joint, grain)))).sub(step(0.8, n).mul(0.25).mul(near)));
+    const detail = near(px, 0.03, 0.06);
+    const grain = flecks(vec2(p.y.add(n.mul(5)), p.x), vec2(w.y, w.x), [0.7, 0.1], 0.22).mul(detail);
+    out.assign(tone.mul(float(1).sub(max(rule(c, w.x.div(0.42)), max(joint, grain)))).sub(step(0.8, n).mul(0.25).mul(detail)));
   }).ElseIf(is(P.grass), () => {
-    const near = float(1).sub(smoothstep(0.06, 0.12, gpx));
+    const detail = near(gpx, 0.06, 0.12);
     const blades = flecks(ground.yx, gw.yx, [0.42, 0.16], 0.26);
     const bloom = step(length(fract(ground.div(0.9)).sub(0.5).add(cellNoise(floor(ground.div(0.9))).sub(0.5).mul(0.5))), 0.07)
-      .mul(step(0.86, cellNoise(floor(ground.div(0.9)).add(4)))).mul(near);
+      .mul(step(0.86, cellNoise(floor(ground.div(0.9)).add(4)))).mul(detail);
     const patch = smoothstep(-0.2, 0.3, mx_noise_float(vec3(ground.mul(0.35), 0))).mul(0.2);
     out.assign(max(tone.sub(patch).sub(blades), bloom));
   }).ElseIf(is(P.siding), () => {
@@ -268,8 +269,8 @@ const engrave = (): Node => {
     const row = floor(c);
     const joint = rule(p.x.div(2.2).add(cellNoise(vec2(row, 1))), w.x.div(2.2)).mul(0.9);
     const under = step(fract(c), 0.16).mul(0.4);
-    const near = float(1).sub(smoothstep(0.04, 0.08, px));
-    out.assign(tone.mul(float(1).sub(max(rule(c, w.y.div(0.32)), max(joint, under).mul(near)))).sub(foot));
+    const detail = near(px, 0.04, 0.08);
+    out.assign(tone.mul(float(1).sub(max(rule(c, w.y.div(0.32)), max(joint, under).mul(detail)))).sub(foot));
   }).ElseIf(is(P.leaves), () => {
     // The lit side stays blank, the middle carries black leaf marks, and the folds are ink with white marks.
     const n = abs(normalGeometry);
@@ -297,10 +298,7 @@ const engrave = (): Node => {
     const far = smoothstep(0.03, 0.07, px);
     out.assign(abs(tone.sub(mix(max(max(bars, rose), dentil), 0.3, far))));
   }).ElseIf(is(P.mail), () => {
-    const size = vec2(0.085, 0.07);
-    const row = p.y.div(size.y);
-    const column = p.x.div(size.x).add(mod(floor(row), 2).mul(0.5));
-    const f = fract(vec2(column, row));
+    const { size, f } = bond(p, w, 0.085, 0.07);
     const ring = length(vec2(f.x.sub(0.5), f.y.sub(0.35)));
     const loop = within(ring, 0.28, float(0.42).add(w.x.div(size.x).mul(0.3)));
     out.assign(mix(abs(tone.sub(loop)), 0.5, smoothstep(0.2, 0.4, w.y.div(size.y))));
@@ -311,7 +309,7 @@ const engrave = (): Node => {
     const star = step(abs(f.x).mul(abs(f.y)), 0.006).mul(step(length(f), 0.26));
     out.assign(mix(abs(tone.sub(max(lines, star))), mix(tone, 0.5, 0.4), smoothstep(0.03, 0.07, px)));
   }).ElseIf(is(P.ermine), () => {
-    const c = vec2(p.x, p.y).div(vec2(0.16, 0.2));
+    const c = p.div(vec2(0.16, 0.2));
     const shifted = vec2(c.x.add(mod(floor(c.y), 2).mul(0.5)), c.y);
     const f = fract(shifted).sub(0.5);
     const tail = step(abs(f.x).mul(2.4).add(abs(f.y)), 0.3);
@@ -339,7 +337,7 @@ const engrave = (): Node => {
     glow.assign(step(tone, 0.5).mul(letters));
   }).ElseIf(is(P.door), () => {
     // Two columns of raised panels.
-    const q = vec2(fract(p.x.div(0.56).add(0)).sub(0.5).mul(0.56), fract(p.y.div(0.82)).sub(0.5).mul(0.82));
+    const q = vec2(fract(p.x.div(0.56)).sub(0.5).mul(0.56), fract(p.y.div(0.82)).sub(0.5).mul(0.82));
     const edge = max(abs(q.x).sub(0.19), abs(q.y).sub(0.3));
     const lines = max(step(abs(edge), px.mul(0.5)), step(abs(edge.add(0.06)), px.mul(0.5)));
     out.assign(mix(abs(tone.sub(lines)), tone.mul(0.8).add(0.1), smoothstep(0.03, 0.06, px)));
@@ -350,9 +348,9 @@ const engrave = (): Node => {
     const inner = min(min(f.x, float(1.2).sub(f.x)), min(f.y, float(1.2).sub(f.y)));
     const stud = fract(p.div(0.3)).sub(0.5).mul(0.3);
     const rivet = step(length(stud), 0.035).mul(step(inner, 0.2));
-    const near = float(1).sub(smoothstep(0.03, 0.06, px));
+    const detail = near(px, 0.03, 0.06);
     const streak = step(0.45, mx_noise_float(vec3(p.x.mul(3), p.y.mul(0.3), 2))).mul(0.3);
-    out.assign(abs(tone.sub(max(lines, rivet.mul(near)))).sub(streak).add(gloss(normalWorld, 0.4)));
+    out.assign(abs(tone.sub(max(lines, rivet.mul(detail)))).sub(streak).add(gloss(normalWorld, 0.4)));
   }).ElseIf(is(P.fluted), () => {
     const lines = rule(p.x.div(0.17), w.x.div(0.17));
     out.assign(tone.mul(float(1).sub(lines)));
@@ -364,7 +362,7 @@ const engrave = (): Node => {
     // Trodden earth: pebbles, cracks and wheel ruts along the second axis.
     const grit = mx_noise_float(vec3(p.mul(vec2(2.2, 1.1)), 1)).add(mx_noise_float(vec3(p.mul(6), 4)).mul(0.4)).toVar();
     const rut = step(abs(abs(p.x.add(mx_noise_float(vec3(p.y.mul(0.2), 2, 5)).mul(0.5))).sub(0.75)), 0.16);
-    const tread = step(0.5, fract(p.y.div(0.16))).mul(float(1).sub(smoothstep(0.03, 0.06, px))).mul(0.5).add(0.35);
+    const tread = step(0.5, fract(p.y.div(0.16))).mul(near(px, 0.03, 0.06)).mul(0.5).add(0.35);
     const pebble = step(0.52, grit).mul(0.8);
     out.assign(tone.sub(step(grit, -0.28).mul(0.35)).sub(pebble).sub(rut.mul(tread)));
   }).ElseIf(is(P.steel), () => {
@@ -406,6 +404,9 @@ export function outline(k: Kit, reach: number, w: number, h: number): void {
     k.box([0, 0, s * reach], [length, h, w], P.checker, 1);
   }
 }
+
+/** Tells if a thing of some size at a place can be seen. */
+export type Sight = (p: Vector3, radius: number) => boolean;
 
 /** Mesh for many copies of one form that moves; it is always drawn, because its owner leaves out the copies that nobody sees. */
 export function instances(form: BufferGeometry, room: number, castShadow = true): InstancedMesh {

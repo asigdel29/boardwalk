@@ -2,8 +2,8 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { Dialog } from './Dialogs';
 import { report } from './report';
-import { signText } from './tour';
-import type { SignId } from './tour';
+import { signText } from './stops';
+import type { SignId } from './stops';
 import { say } from './words';
 
 /** Address of the page about the maker. */

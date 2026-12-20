@@ -1,6 +1,6 @@
 // The sixteen lost pieces of White: where they are, and which ones the player has found. It has no graphics, so a test can drive it.
-import { COLS, TILE, groundHeight } from './city.ts';
-import type { Point } from './city.ts';
+import { COLS, TILE, clamp, groundHeight } from './city.ts';
+import type { Place, Point } from './city.ts';
 import { recall, remember } from './store.ts';
 
 /** Kinds of chess piece. */
@@ -28,12 +28,13 @@ const REACH = 2;
 
 /** Name of the chess square of a place, when the city is a board of eight by eight. */
 export const squareOf = ({ x, z }: Point): string => {
-  const step = (metres: number): number => Math.max(0, Math.min(7, Math.floor((metres / (COLS * TILE)) * 8)));
+  const step = (metres: number): number => clamp(Math.floor((metres / (COLS * TILE)) * 8), 0, 7);
   return 'ABCDEFGH'[step(x)] + (8 - step(z));
 };
 
 /** The pieces that the player has found, also on earlier visits. */
 export class Pieces {
+  /** Numbers of the pieces that the player has found. */
   readonly found: Set<number>;
 
   constructor() {
@@ -42,17 +43,11 @@ export class Pieces {
   }
 
   /** Takes a piece in reach of a player who stands at a point. The result is true if there was one. */
-  take(at: { x: number; y: number; z: number }): boolean {
+  take(at: Place): boolean {
     const i = PIECES.findIndex(({ x, y, z }, n) => !this.found.has(n) && Math.hypot(x - at.x, y - at.y - 0.6, z - at.z) < REACH);
     if (i < 0) return false;
     this.found.add(i);
     remember('pieces', [...this.found]);
     return true;
-  }
-
-  /** Puts all pieces back in their places. */
-  reset(): void {
-    this.found.clear();
-    remember('pieces', []);
   }
 }

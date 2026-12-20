@@ -5,18 +5,20 @@ import { P, solid } from './kit';
 import { PIECES } from './pieces';
 import { chessPiece } from './props';
 import { instances } from './surface';
+import type { Sight } from './surface';
 
 /** Steps of movement in a second, as in the drawn figures. */
 const STEPS = 12;
 
+/** Pictures of the lost pieces that wait in the city. */
 export class Treasure {
   /** Scene node that holds the pieces. */
   readonly node = new Object3D();
+  /** One mesh for each kind of piece. */
   private readonly meshes = new Map<string, InstancedMesh>();
 
   constructor() {
-    for (const { kind } of PIECES) {
-      if (this.meshes.has(kind)) continue;
+    for (const kind of new Set(PIECES.map((piece) => piece.kind))) {
       const form = solid((k) => {
         chessPiece(k, kind, [0, 0, 0], 0.42, false);
         k.ring([0, -0.16, 0], 0.62, 0.05, 'y', P.lantern, 1, 24);
@@ -28,7 +30,7 @@ export class Treasure {
   }
 
   /** Puts the pieces in their places that nobody has found and that `sees` accepts. */
-  step(time: number, found: Set<number>, sees: (p: Vector3, radius: number) => boolean): void {
+  step(time: number, found: Set<number>, sees: Sight): void {
     const beat = Math.floor(time * STEPS) / STEPS;
     for (const mesh of this.meshes.values()) mesh.count = 0;
     PIECES.forEach(({ kind, x, y, z }, i) => {

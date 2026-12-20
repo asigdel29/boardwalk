@@ -5,7 +5,7 @@ import { Sheet } from './sheet';
 import { typeface } from './typeface';
 import { say } from './words';
 
-/** Size of a paper cell in CSS pixels, for a window of any size about this many cells wide. */
+/** Cells of the paper across the window, if each one has at least 22 pixels. */
 const CELLS = 34;
 
 /** Tears times cell size, as a part of the short side of the window, that open the page. */
@@ -17,6 +17,7 @@ const CORNERS = [0, 1, 2, 0, 2, 3];
 /** Passes over the sheet: its shadow on the city, a black rim, and the paper. Each has an offset in pixels. */
 const PASSES: [kind: number, x: number, y: number][] = [[0, 9, 13], [1, -1, 0], [1, 1, 0], [1, 0, -1], [1, 0, 1], [2, 0, 0]];
 
+/** Shader that puts the points of the sheet on the window. */
 const VERTEX = `#version 300 es
 in vec3 place; in vec2 print;
 uniform vec2 size, offset; uniform int kind;
@@ -27,6 +28,7 @@ void main() {
   gl_Position = vec4(p.x / size.x * 2., -p.y / size.y * 2., kind == 2 ? -place.z * .001 : .6, 1);
 }`;
 
+/** Shader that gives each pass its ink: a shadow in dots, a black rim, or the printed page. */
 const FRAGMENT = `#version 300 es
 precision highp float; precision highp int;
 in vec3 at; in vec2 uv;
@@ -83,6 +85,23 @@ function titleSize(width: number, height: number): number {
   return width < 560 || height < 660 ? 64 : 96;
 }
 
+/** Squares in the bar of the page. */
+const SQUARES = 16;
+
+/** The controls, as pairs of a key and what it does. */
+const controls = (): string[][] => (matchMedia('(pointer: coarse)').matches
+  ? [[say('Stick'), say('walk or steer')], [say('Drag'), say('look around')], [say('Tap'), say('go there, attack, ride')], [say('Jump'), say('fly off a ramp')]]
+  : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess, read a sign')]]);
+
+/** Draws a row of squares. One of them turns black for each part of the city that is ready. */
+function drawBar(pen: OffscreenCanvasRenderingContext2D, middle: number, top: number, ready: number): void {
+  for (let i = 0; i < SQUARES; i++) {
+    const x = middle + (i - SQUARES / 2) * 14;
+    pen.strokeRect(x + 1, top + 1, 12, 12);
+    if (i < Math.floor(ready * SQUARES)) pen.fillRect(x, top, 14, 14);
+  }
+}
+
 /** Draws the front of the page for a part of the city that is ready, from 0 to 1. */
 function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void {
   const { width, height } = pen.canvas;
@@ -98,10 +117,7 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
     const half = align === 'center' ? (Math.round(pen.measureText(text).width) % 2) / 2 : 0;
     pen.fillText(text, x + half, Math.round(y));
   };
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const lines = low ? [] : touch
-    ? [[say('Stick'), say('walk or steer')], [say('Drag'), say('look around')], [say('Tap'), say('go there, attack, ride')], [say('Jump'), say('fly off a ramp')]]
-    : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess, read a sign')]];
+  const lines = low ? [] : controls();
   const line = small ? 22 : 33;
   const size = small ? 16 : 32;
   const title = Math.max(84, height * 0.145);
@@ -123,24 +139,20 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
     write(key, keys + i * 22, 16, middle - 28, 'right');
     write(text, keys + i * 22, 16, middle - 8, 'left');
   });
-  // One square of the bar turns black for each part that is ready.
   const bar = keys + lines.length * 22 + 8;
-  const squares = 16;
-  for (let i = 0; i < squares; i++) {
-    const x = middle - (squares / 2) * 14 + i * 14;
-    pen.strokeRect(x + 1, bar + 1, 12, 12);
-    if (i < Math.floor(ready * squares)) pen.fillRect(x, bar, 14, 14);
-  }
+  drawBar(pen, middle, bar, ready);
   write(say(ready === 1 ? 'TEAR THE PAGE' : 'SETTING UP THE BOARD'), bar + 40, ready === 1 ? 32 : 16);
 }
 
 /** The sheet with its WebGL picture; a small program of its own, because the city is still loading behind it. */
 class PaperView {
+  /** The paper, the page that is printed on it, and the parts of the WebGL program. */
   readonly sheet: Sheet;
   private readonly page: OffscreenCanvasRenderingContext2D;
   private readonly gl: WebGL2RenderingContext;
   private readonly uniform: (name: string) => WebGLUniformLocation | null;
   private readonly buffers: WebGLBuffer[];
+  /** Number of tears at the last time that the triangles were made. */
   private cut = -1;
 
   constructor(private readonly width: number, private readonly height: number, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
@@ -185,7 +197,7 @@ class PaperView {
 
   /** True when the tears are long enough to let the page fall. */
   get open(): boolean {
-    return this.sheet.tears * Math.max(22, this.width / CELLS) > Math.min(this.width, this.height) * ENOUGH;
+    return this.sheet.tears * this.sheet.cell > Math.min(this.width, this.height) * ENOUGH;
   }
 
   /** Draws the sheet over a clear picture. */
@@ -220,13 +232,16 @@ export const FINE = 900;
 export class Paper {
   /** Ends when the page is gone. */
   readonly opened: Promise<void>;
+  /** Elements in front of the city, and the sheet in them (null without WebGL). */
   private readonly box = document.createElement('div');
   private readonly button = document.createElement('button');
   private view: PaperView | null = null;
+  /** Part of the city that is ready, and true from the first touch, when the sheet starts to move. */
   private part = 0;
   private moving = false;
   /** Seconds since the start of the fall; 0 while the page hangs. */
   private falling = 0;
+  /** Ends the promise `opened`. */
   private finish = (): void => {};
 
   constructor() {
@@ -252,8 +267,7 @@ export class Paper {
 
   /** Part of the city that is ready, from 0 to 1; the page opens at 1. */
   set ready(part: number) {
-    const squares = Math.floor(part * 16);
-    const news = squares !== Math.floor(this.part * 16);
+    const news = Math.floor(part * SQUARES) !== Math.floor(this.part * SQUARES);
     this.part = part;
     this.button.ariaDisabled = String(part < 1);
     this.button.textContent = part < 1 ? `${Math.floor(part * 100)}%` : say('Open');
@@ -304,6 +318,7 @@ export class Paper {
     this.view.sheet.drop();
   }
 
+  /** Time of the last frame. */
   private last = performance.now();
 
   /** Moves the sheet from the first touch to the end of the fall. */

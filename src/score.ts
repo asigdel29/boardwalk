@@ -7,7 +7,7 @@ export type Mood = 'day' | 'night' | 'ride' | 'chess';
 export type Note = { at: number; length: number; height: number };
 
 /** Piece of music. */
-export type Score = {
+type Score = {
   notes: Note[];
   /** Length of the piece and of one bar in ticks, and seconds of one tick. */
   length: number;
@@ -22,7 +22,7 @@ export type Score = {
 const STEPS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 /** MIDI number of a note name, for example 69 for "A4" and 66 for "F#4". */
-export function heightOf(name: string): number {
+function heightOf(name: string): number {
   const [letter, ...rest] = name;
   const height = STEPS[letter] + (rest[0] === '#' ? 1 : 0) + (Number(rest.at(-1)) + 1) * 12;
   if (Number.isNaN(height)) throw new Error(`"${name}" is not a note`);

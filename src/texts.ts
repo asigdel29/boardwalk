@@ -1,7 +1,7 @@
 // Every text that a sign in the city can show. The page and its workers draw them in this order, so both get one layout.
 import { LOTS, tileRandom } from './city';
 import type { Lot } from './city';
-import { STOPS, signText } from './tour';
+import { STOPS, signText } from './stops';
 
 /** Names over the shop doors, in map order. */
 export const SHOP_NAMES = [

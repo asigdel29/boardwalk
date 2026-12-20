@@ -24,7 +24,7 @@ export function Dialog({ title, done, onDone, kind = '', children }: { title: st
 }
 
 /** What the keys or the buttons do, as pairs of a name and an action. */
-function guide({ keys, feel: { pad } }: Game, hand: Hud['hand']): [string, Text][] {
+function guide({ hands: { keys, pad } }: Game, hand: Hud['hand']): [string, Text][] {
   const name = (action: Action): string => keys.name(action);
   const [walk, run, strike, use, more] = hand === 'pad'
     ? [say('Left stick'), say('Press it'), pad.name(PAD.south), pad.name(PAD.west), pad.name(PAD.north)]

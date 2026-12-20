@@ -1,6 +1,6 @@
 // Other players: sends the place of the hero to the relay, and gives smooth places of the guests from its snapshots.
 // It has no graphics, so a test can drive it. The game works as before when no relay answers.
-import { apart, turnTo } from './city.ts';
+import { apart, clamp, turnTo } from './city.ts';
 import type { Mount } from './city.ts';
 import { on } from './flags.ts';
 
@@ -17,7 +17,7 @@ export type Stance = {
 type Guest = Stance & { id: number; speed: number; travelled: number; blow: number };
 
 /** Snapshot of a world: the slot of this player, the tick, and the stance of everybody by slot. */
-export type Snapshot = { self: number; tick: number; stances: Map<number, Stance> };
+type Snapshot = { self: number; tick: number; stances: Map<number, Stance> };
 
 /** Bytes of one stance: slot, x, z, y, heading, flags, nose and lean. The relay in api/world.ts writes the slot. */
 const SIZE = 10;
@@ -55,21 +55,19 @@ const FORGET = 3000;
 /** The map starts here, so that places a little outside of it are not negative. */
 const MARGIN = 20;
 
+/** Rides by the number that a packet has for them. */
 const MOUNTS: (Mount | null)[] = [null, 'horse', 'bike'];
-
-/** Nearest whole number from low to high. */
-const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, Math.round(n)));
 
 /** Writes a stance in centimetres and 256 steps of a turn. */
 export function encode(stance: Stance): Uint8Array<ArrayBuffer> {
   const view = new DataView(new ArrayBuffer(SIZE));
-  view.setUint16(1, clamp((stance.x + MARGIN) * 100, 0, 65535), true);
-  view.setUint16(3, clamp((stance.z + MARGIN) * 100, 0, 65535), true);
-  view.setUint8(5, clamp(stance.y * 20, 0, 255));
+  view.setUint16(1, clamp(Math.round((stance.x + MARGIN) * 100), 0, 65535), true);
+  view.setUint16(3, clamp(Math.round((stance.z + MARGIN) * 100), 0, 65535), true);
+  view.setUint8(5, clamp(Math.round(stance.y * 20), 0, 255));
   view.setUint8(6, Math.round((stance.heading / (2 * Math.PI)) * 256) & 255);
   view.setUint8(7, MOUNTS.indexOf(stance.mount) | (stance.swing ? 4 : 0) | (stance.air ? 8 : 0));
-  view.setInt8(8, clamp(stance.nose * 80, -127, 127));
-  view.setInt8(9, clamp(stance.lean * 80, -127, 127));
+  view.setInt8(8, clamp(Math.round(stance.nose * 80), -127, 127));
+  view.setInt8(9, clamp(Math.round(stance.lean * 80), -127, 127));
   return new Uint8Array(view.buffer);
 }
 
@@ -103,6 +101,19 @@ function blend(a: Stance, b: Stance, t: number): Stance {
   return {
     ...b, x: mix(a.x, b.x), z: mix(a.z, b.z), y: Math.max(0, mix(a.y, b.y, inside)),
     heading: turnTo(a.heading, b.heading, inside), nose: mix(a.nose, b.nose, inside), lean: mix(a.lean, b.lean, inside),
+  };
+}
+
+/** Guest at the next moment, dt seconds after the last one: a stance, with the speed and the blow that follow from the change. */
+function advance(id: number, now: Stance, was: Guest | undefined, dt: number): Guest {
+  if (!was) return { ...now, id, speed: 0, travelled: 0, blow: 0 };
+  const step = apart(was, now);
+  // A blow of the sword goes on to its end, also when the news about it is short.
+  const blow = was.blow || now.swing ? was.blow + dt / 0.42 : 0;
+  return {
+    ...now, id, blow: blow >= 1 ? 0 : blow,
+    speed: dt && step < JUMP ? was.speed + (step / dt - was.speed) * Math.min(1, dt * 12) : 0,
+    travelled: was.travelled + (step < JUMP ? step : 0),
   };
 }
 
@@ -156,12 +167,7 @@ export class Guests {
     for (const [id, stance] of b.snapshot.stances) {
       if (id === b.snapshot.self) continue;
       const now = blend(a.snapshot.stances.get(id) ?? stance, stance, t);
-      const was = this.shown.get(id) ?? { ...now, speed: 0, travelled: 0, blow: 0 };
-      const step = apart(was, now);
-      const speed = dt && step < JUMP ? was.speed + (step / dt - was.speed) * Math.min(1, dt * 12) : 0;
-      // One blow of the sword takes as long as that of the hero, also when the news about it is short.
-      const blow = was.blow || now.swing ? was.blow + dt / 0.42 : 0;
-      this.shown.set(id, { ...now, id, speed, travelled: was.travelled + (step < JUMP ? step : 0), blow: blow >= 1 ? 0 : blow });
+      this.shown.set(id, advance(id, now, this.shown.get(id), dt));
     }
     return this.seen;
   }
@@ -169,6 +175,7 @@ export class Guests {
 
 /** Connection with the relay, which comes back by itself after a loss. */
 export class Link {
+  /** The other players. */
   readonly guests = new Guests();
   /** Random number of this page, by which the relay knows it again on a new connection. No other guest sees it. */
   private readonly name = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -179,6 +186,7 @@ export class Link {
   private sent = -REST;
   private packet = new Uint8Array(SIZE);
   private moved = 0;
+  /** Milliseconds before the next try. */
   private wait = RETRY[0];
   /** Time for the next new connection. */
   private next = 0;

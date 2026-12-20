@@ -83,13 +83,16 @@ const OPEN = '#=+,TpgdbxXNBkyzr';
 export const LOW = '#=dbx';
 
 /** Way to the front after 0 to 3 quarter turns, as the sine and the cosine: south, east, north, west. */
-export const SIDES = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+export const SIDES: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0]];
 
 /** A building or ground feature, with its footprint origin and side in tiles. */
 export type Lot = { code: string; x: number; y: number; size: number };
 
 /** A point on the ground in metres. */
 export type Point = { x: number; z: number };
+
+/** A point in space in metres. */
+export type Place = Point & { y: number };
 
 /** Edges of a box on the ground in metres. */
 export type Box = { x0: number; x1: number; z0: number; z1: number };
@@ -166,8 +169,8 @@ export function crosses(x: number, y: number): boolean {
 /** Dirt track: the column of tiles, and the first and last row. */
 export const TRACK = { x: 26, from: 18, to: 24 };
 
-/** Height of the track centre line, at a distance in metres from its north end. */
-export function trackHeight(along: number): number {
+/** Height of the track at a distance in metres from its north end, and from its centre line. */
+export function trackHeight(along: number, aside: number): number {
   // Each face gets steeper toward its lip, which throws a fast ride into the air.
   const face = (from: number, lip: number, height: number, bend: number): number => {
     const t = (along - from) / (lip - from);
@@ -177,7 +180,7 @@ export function trackHeight(along: number): number {
   const double = face(5, 11, 1.7, 1.5) + face(23, 17, 1.7, 1.5);
   const waves = along > 26 && along < 38 ? 0.45 * Math.sin(((along - 26) * Math.PI) / 3) ** 2 : 0;
   const table = along > 46 && along < 49 ? 1 : face(41, 46, 1, 1.2) + face(54, 49, 1, 1.2);
-  return Math.max(double, waves, table);
+  return Math.max(double, waves, table) * clamp((3.6 - Math.abs(aside)) / 0.9, 0, 1);
 }
 
 /** Wooden ramp in the middle of a street: the low end, and the quarter turns from +z to the way up. */
@@ -211,10 +214,7 @@ export function jumpHeight(p: Point): number {
   const x = toTile(p.x);
   const y = toTile(p.z);
   const code = codeAt(x, y);
-  if (code === 'x') {
-    const off = Math.abs(p.x - centre(x, y).x);
-    return trackHeight(p.z - TRACK.from * TILE) * Math.min(1, Math.max(0, (3.6 - off) / 0.9));
-  }
+  if (code === 'x') return trackHeight(p.z - TRACK.from * TILE, p.x - centre(x, y).x);
   if (!isStreet(x, y)) return 0;
   for (const ramp of RAMPS) {
     const dx = p.x - ramp.x;
@@ -234,6 +234,9 @@ export function groundHeight(p: Point): number {
   return code === 'X' && Math.max(Math.abs(p.x - BOARD.x), Math.abs(p.z - BOARD.z)) < 10 ? BOARD.floor : KERB;
 }
 
+/** Nearest number from low to high. */
+export const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));
+
 /** Distance between two points on the map; heights do not count. */
 export const apart = (a: Point, b: Point): number => Math.hypot(b.x - a.x, b.z - a.z);
 
@@ -242,6 +245,9 @@ export function turnTo(from: number, to: number, amount: number): number {
   const gap = Math.atan2(Math.sin(to - from), Math.cos(to - from));
   return from + gap * Math.min(1, amount);
 }
+
+/** Place where the hero starts, in tiles, and his direction in degrees. */
+export const START = { x: 34, y: 31, yaw: 235 };
 
 /** Kinds of ride. */
 export type Mount = 'horse' | 'bike';
@@ -321,12 +327,8 @@ function isClear(a: Point, b: Point): boolean {
   return true;
 }
 
-/** Way points from one point to another, or null if there is no way. An end without room gets a straight step to or from the nearest free cell. */
-export function findPath(from: Point, to: Point): Point[] | null {
-  const first = nearestFree(from);
-  const last = nearestFree(to);
-  const start = cellAt(first);
-  const goal = cellAt(last);
+/** For each cell the one before it on a shortest way from the start, or -1. The search ends at the goal. */
+function explore(start: number, goal: number): Int32Array {
   const previous = new Int32Array(WIDE * DEEP).fill(-1);
   previous[start] = start;
   const queue = [start];
@@ -340,14 +342,24 @@ export function findPath(from: Point, to: Point): Point[] | null {
       queue.push(next);
     }
   }
+  return previous;
+}
+
+/** Way points from one point to another, or null if there is no way. An end without room gets a straight step to or from the nearest free cell. */
+export function findPath(from: Point, to: Point): Point[] | null {
+  const first = nearestFree(from);
+  const last = nearestFree(to);
+  const start = cellAt(first);
+  const goal = cellAt(last);
+  const previous = explore(start, goal);
   if (previous[goal] < 0) return null;
   const path: Point[] = [last];
-  if (goal !== start) for (let cell = previous[goal]; cell !== start; cell = previous[cell]) path.push(cellCentre(cell));
+  for (let cell = previous[goal]; cell !== start; cell = previous[cell]) path.push(cellCentre(cell));
   path.reverse();
-  // Drop way points that a straight walk can skip.
   const out: Point[] = first === from ? [] : [first];
   let at = first;
   for (let i = 0; i < path.length; i++) {
+    // A straight walk skips the way points between its ends.
     while (i + 1 < path.length && isClear(at, path[i + 1])) i++;
     out.push(path[i]);
     at = path[i];
