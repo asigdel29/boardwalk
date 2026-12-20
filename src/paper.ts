@@ -99,7 +99,7 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
   const line = small ? 22 : 33;
   const size = small ? 16 : 32;
   const title = Math.max(84, height * 0.145);
-  write('UNTITLED', title, small || height < 660 ? 64 : 96);
+  write('BOARDWALK', title, small || height < 660 ? 64 : 96);
   // The knight fills the room between the title and the texts. The buttons need 100 pixels of the page at the lower edge.
   const top = title + height * 0.055;
   const texts = 128 + line * 3 + lines.length * 22;
@@ -227,7 +227,7 @@ export class Paper {
     this.opened = new Promise((done) => { this.finish = done; });
     this.box.className = 'paper';
     this.box.role = 'dialog';
-    this.box.ariaLabel = say('Untitled, a city on a chessboard');
+    this.box.ariaLabel = say('Boardwalk, a city on a chessboard');
     this.button.type = 'button';
     this.button.onclick = () => { if (this.part === 1) this.open(); };
     const skip = Object.assign(document.createElement('a'), { href: '/about', textContent: say('Skip the game') });
