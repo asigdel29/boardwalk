@@ -1,7 +1,7 @@
 // The picture of the world: draws the city, the player and everything that moves, and sends it through the ink pass.
 import { BasicShadowMap, DirectionalLight, Frustum, HemisphereLight, Matrix4, Mesh, PerspectiveCamera, Scene, Sphere, Vector3, WebGPURenderer } from 'three/webgpu';
 import { Scenery, Traffic } from './actors';
-import { centre, groundHeight, toTile, turnTo } from './city';
+import { apart, centre, groundHeight, toTile, turnTo } from './city';
 import type { Mount } from './city';
 import { CALM } from './feel';
 import { on } from './flags';
@@ -298,10 +298,12 @@ export class Picture {
 
     // Moving things are drawn when they are large enough and in the picture, or so near that their shadow can be.
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-    const sees = (p: Vector3, radius: number): boolean => {
+    const reaches = (p: Vector3, radius: number): boolean => {
       const distance = p.distanceTo(camera.position);
       return distance * view.pixel.value < 0.16 && (distance < 14 || frustum.intersectsSphere(new Sphere(p, radius + 2)));
     };
+    // One who touches the eye would fill the picture.
+    const sees = (p: Vector3, radius: number): boolean => (camera.position.y > 8 || apart(p, camera.position) > radius * 1.5) && reaches(p, radius);
 
     parts.stable.clear();
     for (const ride of game.rides) {
@@ -317,11 +319,11 @@ export class Picture {
     const held = game.way();
     this.drawCitizens(dt, held, sees);
     this.drawRivals(dt, held, sees);
-    parts.traffic.step(dt, game.hero, game.tour, camera.position, sees);
+    parts.traffic.step(dt, game.hero, game.tour, sees);
     parts.scenery.step(time, camera.position);
     parts.treasure.node.visible = on('pieces');
     parts.treasure.step(time, game.pieces.found, sees);
-    game.match.step(dt, time, game.playing, sees);
+    game.match.step(dt, time, game.playing, reaches);
 
     this.markGoal(time);
     parts.marker.visible = game.flat > 0.6;

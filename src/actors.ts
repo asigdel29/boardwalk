@@ -1,6 +1,6 @@
 // Everything that moves without the player: people on the streets, traffic, trains, boats, smoke and birds.
 import { Matrix4, Mesh, Object3D, Vector3 } from 'three/webgpu';
-import { FAIR, KERB, LOTS, apart, centre } from './city';
+import { FAIR, KERB, LOTS, centre } from './city';
 import { P, solid } from './kit';
 import type { Corner, Kit } from './kit';
 import { drive, traffic } from './streets';
@@ -113,15 +113,12 @@ export class Traffic {
     this.node.add(...this.meshes);
   }
 
-  /**
-   * Moves and draws the cars. Only cars that `sees` accepts are drawn, and never a car that touches the eye, because it
-   * would fill the picture.
-   */
-  step(dt: number, hero: Vector3, tour: Tour, eye: Vector3, sees: (p: Vector3, radius: number) => boolean): void {
+  /** Moves the cars, and draws those that `sees` accepts. */
+  step(dt: number, hero: Vector3, tour: Tour, sees: (p: Vector3, radius: number) => boolean): void {
     drive(this.cars, dt, hero, tour);
     for (const mesh of this.meshes) mesh.count = 0;
     this.cars.forEach((car, i) => {
-      if ((eye.y < 8 && apart(car.at, eye) < 4.5) || !sees(car.at, 3)) return;
+      if (!sees(car.at, 3)) return;
       const mesh = this.meshes[i % 4];
       mesh.setMatrixAt(mesh.count++, this.matrix.makeRotationY(car.heading).setPosition(car.at));
     });
