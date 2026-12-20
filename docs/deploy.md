@@ -39,6 +39,23 @@ The site works without PostHog. Without a key, it records no visits and asks no 
 
 Do not write the key in a file of this repository.
 
+## Help search engines read the site
+
+Many search engines, and most AI search tools, do not run JavaScript. These files give them text:
+
+| File | Content |
+| --- | --- |
+| `index.html` | A short text about the game and its maker. `src/style.css` hides it if JavaScript runs. |
+| `about.html` | The complete text of the signs. |
+| `public/robots.txt`, `public/sitemap.xml` | The pages that a search engine can read. |
+
+Write only facts that `about.html` also has.
+
+To change the address of the site:
+
+1. Replace the old address in the files of the table and in `README.md`.
+2. Search the repository for the old address, to make sure that none is left.
+
 ## Turn a part of the game off
 
 Use this procedure when a part has a fault and a new release is too slow.
