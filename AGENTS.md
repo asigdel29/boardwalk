@@ -14,9 +14,10 @@ A 3D city on a chessboard for the browser, in black and white pixels. `README.md
 - Commit no key and no token. [check: .github/workflows/check.yml]
 - Trust no packet and no address that a player sends to the relay. [check: src/world.test.ts]
 - Keep the look: only black and white pixels, dense detail, chess theme. [judgment]
-- Make all shapes and sounds with code. Add no model, image or sound file to the game. [judgment]
+- Make all shapes and sounds with code. Add no model, image or sound file to the game. [check: checks/source.test.ts]
 - Keep the game able to run when the relay or PostHog does not answer. [judgment]
-- Start each new file with a comment that tells its purpose. Give each new member a doc comment. [judgment]
+- Start each new file with a comment that tells its purpose. [check: checks/source.test.ts]
+- Give each new type and member a doc comment. [judgment]
 - The owner merges. Do not merge, approve or queue a pull request. [judgment]
 
 ## Guides
