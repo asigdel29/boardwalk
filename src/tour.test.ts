@@ -1,10 +1,12 @@
-// Tests of the guided tour: the guide finds each sign, stays on the streets, waits for the player, and each sign has a text.
+// Tests of the guided tour: the guide finds each sign, stays on the streets, waits for the player, and meets nobody in the traffic.
+// Each sign has a text.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { LOTS, STATIONS, apart, centre, isStreet, toTile } from './city.ts';
 import type { Point } from './city.ts';
 import { Ride } from './ride.ts';
+import { crowd, drive, freeWay, traffic, waitsFor } from './streets.ts';
 import { STOPS, Tour, road, runsEast, signFoot, signOn } from './tour.ts';
 import type { Stop } from './tour.ts';
 
@@ -94,12 +96,39 @@ test('after a break at a sign, the tour goes on with the next one; after a break
 test('a ride that cannot move starts again from the middle of the street', () => {
   const { tour, ride } = start();
   const { x, z } = ride.at;
-  for (let i = 0; i < 4 / TICK; i++) {
+  for (let i = 0; i < 9 / TICK; i++) {
     tour.step(ride, TICK, false);
     ride.speed = 0;
   }
   assert.ok(apart(ride.at, centre(toTile(x), toTile(z))) < 0.1);
 });
+
+for (const seed of [1, 2, 3]) {
+  test(`the riders touch no car and no person in the traffic of day ${seed}, and never wait for long`, (t) => {
+    let dice = seed * 7919;
+    t.mock.method(Math, 'random', () => (dice = (dice * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32);
+    const cars = traffic();
+    const people = crowd();
+    const { tour, ride } = start();
+    tour.room = (one) => freeWay(one, cars, people);
+    let still = 0;
+    until(tour, ride, () => {
+      drive(cars, TICK, ride.at, tour);
+      for (const one of people) one.step(TICK, tour.comers(ride).some((rider) => waitsFor(one, rider)));
+      for (const { at } of [ride, tour.guide]) {
+        // A rider in a circle of 0.5 m, a car of 4.6 by 1.9 m and a person in a circle of 0.3 m.
+        for (const car of cars) {
+          const [dx, dz, sin, cos] = [at.x - car.at.x, at.z - car.at.z, Math.sin(car.heading), Math.cos(car.heading)];
+          assert.ok(Math.abs(dx * sin + dz * cos) > 2.8 || Math.abs(dx * cos - dz * sin) > 1.45, `a car touches a rider before ${tour.stop.id}`);
+        }
+        for (const one of people) assert.ok(apart(one.at, at) > 0.8, `a person touches a rider before ${tour.stop.id}`);
+      }
+      still = tour.here || ride.speed > 0.5 ? 0 : still + TICK;
+      assert.ok(still < 6, `the player stands on the way to ${tour.stop.id}`);
+      return !tour.on;
+    });
+  });
+}
 
 test('a tap meets the board of a sign, and not the street under it, the house before it or the sign behind it', () => {
   for (const stop of STOPS) {

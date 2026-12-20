@@ -18,6 +18,8 @@ import { air, inkTime, sunlit, view } from './shade';
 import { sunAt } from './sky';
 import type { Light } from './sky';
 import type { Thing } from './space';
+import { freeWay, waitsFor } from './streets';
+import type { StreetWalker } from './streets';
 import { inkMaterial, instances, outline } from './surface';
 import { Treasure } from './treasure';
 
@@ -115,8 +117,9 @@ export class Picture {
     const scene = new Scene().add(this.dome, this.sun, chosen, parts.marker, parts.flag);
     scene.add(...[game.city, game.match, ...moving].map(({ node }) => node));
     this.ink = new InkPass(this.renderer, scene, this.camera, this.lamps);
+    game.tour.room = (ride) => freeWay(ride, parts.traffic.cars, [...game.citizens, ...game.rivals.map(({ walker }) => walker)]);
     // Lets a test read positions and find screen points; not in the production build.
-    if (import.meta.env.DEV) Object.assign(window, { game, camera: this.camera, renderer: this.renderer });
+    if (import.meta.env.DEV) Object.assign(window, { game, parts, camera: this.camera, renderer: this.renderer });
   }
 
   /**
@@ -285,22 +288,26 @@ export class Picture {
     this.drawGuests(frame, sees);
     this.drawGuide();
 
+    // People do not walk into the player, or in front of a rider.
+    const riders = !game.ride ? [] : game.tour.on ? game.tour.comers(game.ride) : [game.ride];
+    const held = (one: StreetWalker): boolean => riders.some((rider) => waitsFor(one, rider)) || (!game.tour.on && one.at.distanceTo(game.hero) < 1.4);
     for (const troop of parts.citizens) troop.clear();
     game.citizens.forEach((w, i) => {
-      w.step(dt, w.at.distanceTo(game.hero) < 1.4);
+      w.step(dt, held(w));
       if (sees(w.at, 2)) parts.citizens[i % CROWD.length].put(w.at, w.heading, { stride: twelfth(w.walked * 2.4), swing: 0, burst: 0 });
     });
     parts.rivals.clear();
     game.rivals.forEach(({ walker, burst }, i) => {
-      const near = walker.at.distanceTo(game.hero) < 6;
-      walker.step(dt, near || burst > 0);
+      // During the tour, the pawns leave the player in peace.
+      const near = !game.tour.on && walker.at.distanceTo(game.hero) < 6;
+      walker.step(dt, near || burst > 0 || held(walker));
       if (near && !burst) {
         walker.heading = turnTo(walker.heading, Math.atan2(game.hero.x - walker.at.x, game.hero.z - walker.at.z), dt * 6);
       }
       const shake = near && !burst ? 0.12 + Math.abs(Math.sin(time * 7)) * 0.16 : 0;
       if (sees(walker.at, 2)) parts.rivals.put(walker.at, walker.heading, { stride: near ? 0 : twelfth(walker.walked * 2.4), swing: shake, burst }, i);
     });
-    parts.traffic.step(dt, game.hero, camera.position, sees);
+    parts.traffic.step(dt, game.hero, game.tour, camera.position, sees);
     parts.scenery.step(time, camera.position);
     parts.treasure.node.visible = on('pieces');
     parts.treasure.step(time, game.pieces.found, sees);

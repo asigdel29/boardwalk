@@ -1,86 +1,11 @@
 // Everything that moves without the player: people on the streets, traffic, trains, boats, smoke and birds.
 import { Matrix4, Mesh, Object3D, Vector3 } from 'three/webgpu';
-import { FAIR, KERB, LOTS, apart, centre, isStreet, turnTo } from './city';
-import type { Point } from './city';
+import { FAIR, KERB, LOTS, apart, centre } from './city';
 import { P, solid } from './kit';
 import type { Corner, Kit } from './kit';
+import { drive, traffic } from './streets';
 import { inkMaterial, instances } from './surface';
-
-/** Follows the streets at a fixed distance to the right of the centre line. */
-export class StreetWalker {
-  /** Place on the ground plane; y is the ground height. */
-  readonly at = new Vector3();
-  /** Direction of travel in radians; 0 looks along +z. */
-  heading = 0;
-  /** Metres walked, for the leg swing. */
-  walked = 0;
-  private tile: [number, number];
-  private way: [number, number];
-  private goal: Point;
-
-  constructor(
-    tile: [number, number],
-    private readonly speed: number,
-    private readonly offset: number,
-  ) {
-    this.tile = tile;
-    this.way = this.choose([0, 0]);
-    this.goal = this.corner(this.way, this.way);
-    this.at.set(this.goal.x, 0, this.goal.z);
-    this.heading = Math.atan2(this.way[0], this.way[1]);
-  }
-
-  /** Moves for one frame; a blocked walker waits. */
-  step(dt: number, blocked: boolean): void {
-    if (blocked) return;
-    const dx = this.goal.x - this.at.x;
-    const dz = this.goal.z - this.at.z;
-    const distance = Math.hypot(dx, dz);
-    const move = this.speed * dt;
-    if (distance <= move) {
-      this.tile = [this.tile[0] + this.way[0], this.tile[1] + this.way[1]];
-      const next = this.choose(this.way);
-      this.goal = this.corner(this.way, next);
-      this.way = next;
-      return;
-    }
-    this.at.x += (dx / distance) * move;
-    this.at.z += (dz / distance) * move;
-    this.at.y = 0;
-    this.walked += move;
-    this.heading = turnTo(this.heading, Math.atan2(dx, dz), dt * 8);
-  }
-
-  /** Picks the next direction: any street except straight back, unless it is a dead end. */
-  private choose(from: [number, number]): [number, number] {
-    const ways: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    const free = ways.filter(([x, y]) => isStreet(this.tile[0] + x, this.tile[1] + y));
-    const ahead = free.filter(([x, y]) => x !== -from[0] || y !== -from[1]);
-    const options = ahead.length ? ahead : free;
-    return options[Math.floor(Math.random() * options.length)];
-  }
-
-  /** Point in the current tile where the incoming lane meets the outgoing lane. */
-  private corner(a: [number, number], b: [number, number]): Point {
-    const c = centre(...this.tile);
-    const straight = a[0] === b[0] && a[1] === b[1];
-    const side = (d: [number, number]): Point => ({ x: -d[1] * this.offset, z: d[0] * this.offset });
-    const one = side(a);
-    const two = straight ? { x: 0, z: 0 } : side(b);
-    return { x: c.x + one.x + two.x, z: c.z + one.z + two.z };
-  }
-}
-
-/** Every street tile on the map. */
-export function allStreets(): [number, number][] {
-  return LOTS.filter(({ x, y }) => isStreet(x, y)).map(({ x, y }) => [x, y]);
-}
-
-/** Street tiles spread over the map, to start walkers on. */
-export function streetTiles(count: number, shift: number): [number, number][] {
-  const all = allStreets();
-  return Array.from({ length: count }, (_, i) => all[(shift + Math.floor((i * all.length) / count)) % all.length]);
-}
+import type { Tour } from './tour';
 
 /** Adds the parts that break up the flat panels of a car: bonnet, roof, boot, plates and the load of a van. */
 function bodywork(k: Kit, van: boolean, coat: number, trim: number): void {
@@ -175,11 +100,11 @@ function car(k: Kit, black: boolean, van: boolean): void {
   bodywork(k, van, coat, trim);
 }
 
-/** Cars that follow the streets and stop for anything in front of them. */
+/** The pictures of the cars. */
 export class Traffic {
   /** Scene node that holds the car groups. */
   readonly node = new Object3D();
-  readonly cars = streetTiles(40, 5).map((tile) => new StreetWalker(tile, 7, 1.7));
+  readonly cars = traffic();
   /** Four models: white taxi, black taxi, white van, black van. */
   private readonly meshes = [0, 1, 2, 3].map((i) => instances(solid((k) => car(k, i % 2 === 1, i > 1)), 10));
   private readonly matrix = new Matrix4();
@@ -189,21 +114,13 @@ export class Traffic {
   }
 
   /**
-   * Moves every car; the hero has the right of way. Only cars that `sees` accepts are drawn,
-   * and never a car that touches the eye, because it would fill the picture.
+   * Moves and draws the cars. Only cars that `sees` accepts are drawn, and never a car that touches the eye, because it
+   * would fill the picture.
    */
-  step(dt: number, hero: Vector3, eye: Vector3, sees: (p: Vector3, radius: number) => boolean): void {
+  step(dt: number, hero: Vector3, tour: Tour, eye: Vector3, sees: (p: Vector3, radius: number) => boolean): void {
+    drive(this.cars, dt, hero, tour);
     for (const mesh of this.meshes) mesh.count = 0;
     this.cars.forEach((car, i) => {
-      const ahead = (p: Vector3, reach: number): boolean => {
-        const dx = p.x - car.at.x;
-        const dz = p.z - car.at.z;
-        const front = dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
-        const side = Math.abs(dx * Math.cos(car.heading) - dz * Math.sin(car.heading));
-        return front > 0 && front < reach && side < 1.8;
-      };
-      const queue = this.cars.some((o) => o !== car && Math.cos(o.heading - car.heading) > 0.7 && ahead(o.at, 6));
-      car.step(dt, queue || ahead(hero, 6));
       if ((eye.y < 8 && apart(car.at, eye) < 4.5) || !sees(car.at, 3)) return;
       const mesh = this.meshes[i % 4];
       mesh.setMatrixAt(mesh.count++, this.matrix.makeRotationY(car.heading).setPosition(car.at));

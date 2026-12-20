@@ -161,9 +161,9 @@ function Controls({ hud: { chess, near, riding, useKey, tour } }: { hud: Hud }) 
   );
 }
 
-/** Question or line at the top of the picture. A controller has no pointer for the question, so its player finds the choice in Options. */
+/** Question or line at the top of the picture. The question waits until the end of the tour. A controller has no pointer for the question, so its player finds the choice in Options. */
 function Notice({ given, hud, onAnswer }: { given: Answer; hud: Hud; onAnswer: (given: 'yes' | 'no') => void }) {
-  if (asks && !given && hud.hand !== 'pad') return <Question onAnswer={onAnswer} />;
+  if (asks && !given && !hud.tour && !hud.news && hud.hand !== 'pad') return <Question onAnswer={onAnswer} />;
   return hud.lesson && <p className="question" role="status">{hud.lesson}</p>;
 }
 
