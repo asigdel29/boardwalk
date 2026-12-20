@@ -106,6 +106,19 @@ function blend(a: Stance, b: Stance, t: number): Stance {
   };
 }
 
+/** Guest at the next moment, dt seconds after the last one: a stance, with the speed and the blow that follow from the change. */
+function advance(id: number, now: Stance, was: Guest | undefined, dt: number): Guest {
+  if (!was) return { ...now, id, speed: 0, travelled: 0, blow: 0 };
+  const step = apart(was, now);
+  // One blow of the sword takes as long as that of the hero, also when the news about it is short.
+  const blow = was.blow || now.swing ? was.blow + dt / 0.42 : 0;
+  return {
+    ...now, id, blow: blow >= 1 ? 0 : blow,
+    speed: dt && step < JUMP ? was.speed + (step / dt - was.speed) * Math.min(1, dt * 12) : 0,
+    travelled: was.travelled + (step < JUMP ? step : 0),
+  };
+}
+
 /** The guests of one world, as the snapshots tell. */
 export class Guests {
   /** Last snapshots with their numbers, which count on when the tick goes around. */
@@ -156,12 +169,7 @@ export class Guests {
     for (const [id, stance] of b.snapshot.stances) {
       if (id === b.snapshot.self) continue;
       const now = blend(a.snapshot.stances.get(id) ?? stance, stance, t);
-      const was = this.shown.get(id) ?? { ...now, speed: 0, travelled: 0, blow: 0 };
-      const step = apart(was, now);
-      const speed = dt && step < JUMP ? was.speed + (step / dt - was.speed) * Math.min(1, dt * 12) : 0;
-      // One blow of the sword takes as long as that of the hero, also when the news about it is short.
-      const blow = was.blow || now.swing ? was.blow + dt / 0.42 : 0;
-      this.shown.set(id, { ...now, id, speed, travelled: was.travelled + (step < JUMP ? step : 0), blow: blow >= 1 ? 0 : blow });
+      this.shown.set(id, advance(id, now, this.shown.get(id), dt));
     }
     return this.seen;
   }

@@ -321,12 +321,8 @@ function isClear(a: Point, b: Point): boolean {
   return true;
 }
 
-/** Way points from one point to another, or null if there is no way. An end without room gets a straight step to or from the nearest free cell. */
-export function findPath(from: Point, to: Point): Point[] | null {
-  const first = nearestFree(from);
-  const last = nearestFree(to);
-  const start = cellAt(first);
-  const goal = cellAt(last);
+/** For each cell the one before it on a shortest way from the start, or -1. The search ends at the goal. */
+function explore(start: number, goal: number): Int32Array {
   const previous = new Int32Array(WIDE * DEEP).fill(-1);
   previous[start] = start;
   const queue = [start];
@@ -340,14 +336,24 @@ export function findPath(from: Point, to: Point): Point[] | null {
       queue.push(next);
     }
   }
+  return previous;
+}
+
+/** Way points from one point to another, or null if there is no way. An end without room gets a straight step to or from the nearest free cell. */
+export function findPath(from: Point, to: Point): Point[] | null {
+  const first = nearestFree(from);
+  const last = nearestFree(to);
+  const start = cellAt(first);
+  const goal = cellAt(last);
+  const previous = explore(start, goal);
   if (previous[goal] < 0) return null;
   const path: Point[] = [last];
-  if (goal !== start) for (let cell = previous[goal]; cell !== start; cell = previous[cell]) path.push(cellCentre(cell));
+  for (let cell = previous[goal]; cell !== start; cell = previous[cell]) path.push(cellCentre(cell));
   path.reverse();
-  // Drop way points that a straight walk can skip.
   const out: Point[] = first === from ? [] : [first];
   let at = first;
   for (let i = 0; i < path.length; i++) {
+    // A straight walk skips the way points between its ends.
     while (i + 1 < path.length && isClear(at, path[i + 1])) i++;
     out.push(path[i]);
     at = path[i];
