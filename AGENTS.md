@@ -22,4 +22,4 @@ A 3D city on a chessboard for the browser, in black and white pixels. `README.md
 
 ## Guides
 
-`SDLC.md` says what a repository must give to agents. `factory/factory.yaml` declares the stages of a change. The guides for each type of work are in `factory/skills/`.
+`SDLC.md` says what a repository must give to agents. `factory/factory.yaml` declares the stages of a change. `factory/skills/` has a guide only for work that this repository has.

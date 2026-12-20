@@ -13,11 +13,27 @@
     <meta property="og:image" content="https://raw.githubusercontent.com/asigdel29/boardwalk/main/docs/share.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/icon.svg" />
+    <script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"VideoGame","name":"Boardwalk","description":"A 3D city on a chessboard that you can explore in a browser, in black and white pixels.","url":"https://untitled-game-seven.vercel.app/","gamePlatform":"Web browser","isAccessibleForFree":true,"author":{"@type":"Person","@id":"https://untitled-game-seven.vercel.app/about#anu-sigdel","name":"Anu Sigdel","url":"https://untitled-game-seven.vercel.app/about"}}
+    </script>
     <link rel="preload" href="/src/ChiKareGo2.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <div id="root"></div>
-    <noscript>This city needs JavaScript. <a href="/about">Read about Anu Sigdel</a> without it.</noscript>
+    <!-- For readers without JavaScript, such as many search engines. src/style.css hides it from all others. -->
+    <main class="plain">
+      <h1>Anu Sigdel</h1>
+      <p>Boardwalk is a 3D city on a chessboard that you can explore in a browser, in black and white pixels. You can walk, ride a horse or a dirt bike, play chess, and take a guided tour. The city needs JavaScript.</p>
+      <p>Anu Sigdel made it. Anu is the founding engineer at Lora: an engineering leader who still ships. Anu builds across web, mobile, AI and infra.</p>
+      <ul>
+        <li><a href="/about#how-i-lead">How Anu leads</a></li>
+        <li><a href="/about#open-source">Open source: Supabase, Nous Research, Omarchy</a></li>
+        <li><a href="/about#software-factory">Software factory</a></li>
+        <li><a href="/about#kathmandu">Kathmandu</a>, a paper model of the valley in the browser</li>
+        <li><a href="/about#tiered-kv-cache">Tiered KV cache</a> and <a href="/about#triton-kernel-optimizer">Triton kernel optimizer</a></li>
+        <li><a href="/about#homecrew">Homecrew</a> and <a href="/about#robot-dog">Robot dog</a></li>
+      </ul>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

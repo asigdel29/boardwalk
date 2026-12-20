@@ -17,6 +17,15 @@ body {
 }
 
 main { flex: 1; min-height: 0; }
+
+/* Text of the page for a reader without JavaScript. */
+.plain { display: none; }
+@media (scripting: none) {
+  html, body { height: auto; overflow: auto; background: #fff; }
+  #root { display: none; }
+  .plain { display: block; max-width: 760px; margin: auto; padding: 24px; line-height: 1.25; }
+}
+
 canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
 
 button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; cursor: pointer; }
