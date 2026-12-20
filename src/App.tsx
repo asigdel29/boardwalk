@@ -1,9 +1,9 @@
 // The page of the game: the canvas with large picture pixels, and a menu bar, dialogs and touch controls in the style of the period.
 import { inject } from '@vercel/analytics';
 import { injectSpeedInsights } from '@vercel/speed-insights';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { PointerEvent, ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { render } from 'preact';
+import type { ComponentChildren, TargetedPointerEvent } from 'preact';
+import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { centre } from './city';
 import { CityMap } from './CityMap';
 import { City } from './cityMesh';
@@ -48,14 +48,15 @@ await Promise.all([drawSigns(), load()]);
 const game = new Game(city, new Match());
 const picture = new Picture(game);
 
-/** Window height, which sets the size of a picture pixel. */
-const useWindowHeight = (): number => useSyncExternalStore(
-  (changed) => {
-    window.addEventListener('resize', changed);
-    return () => window.removeEventListener('resize', changed);
-  },
-  () => window.innerHeight,
-);
+/** Draws the page again when the window gets a new height, which sets the size of a picture pixel. */
+function useWindowHeight(): void {
+  const [, changed] = useReducer(() => innerHeight, innerHeight);
+  useEffect(() => {
+    const look = (): void => changed(null);
+    window.addEventListener('resize', look);
+    return () => window.removeEventListener('resize', look);
+  }, []);
+}
 
 /** Round pad for the thumb; it sets the stick of the game. */
 function Stick() {
@@ -66,7 +67,7 @@ function Stick() {
   };
   // The stick goes away when a game of chess starts, also under a thumb.
   useEffect(() => () => { Object.assign(game.stick, { x: 0, y: 0 }); }, []);
-  const move = (e: PointerEvent<HTMLDivElement>): void => {
+  const move = (e: TargetedPointerEvent<HTMLDivElement>): void => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const box = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - box.left) / box.width) * 2 - 1;
@@ -95,7 +96,7 @@ async function shoot(framed: boolean): Promise<void> {
 }
 
 /** Dialog over the city: the map, the options, the keys, the help or the end of the hunt. */
-function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: ReactNode; onOpen: (open: Open) => void }) {
+function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: ComponentChildren; onOpen: (open: Open) => void }) {
   const close = (): void => onOpen(null);
   if (open === 'map') return <CityMap game={game} onDone={close} />;
   if (open === 'keys') return <KeysPage keys={game.keys} onDone={() => onOpen('options')} />;
@@ -168,7 +169,7 @@ function Notice({ given, hud, onAnswer }: { given: Answer; hud: Hud; onAnswer: (
 }
 
 /** Choices about sound, music and language; the children come after them. */
-function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onSound: (on: boolean) => void; onLanguage: (language: Language) => void; children: ReactNode }) {
+function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onSound: (on: boolean) => void; onLanguage: (language: Language) => void; children: ComponentChildren }) {
   const [music, setMusic] = useState(game.feel.music.on);
   const [language, setLanguage] = useState(first);
   const speak = (next: Language): void => {
@@ -179,14 +180,14 @@ function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onS
   };
   return (
     <>
-      <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => onSound(e.target.checked)} /> {say('Sound')}</label>
+      <label className="tick"><input type="checkbox" checked={sound} onChange={(e) => onSound(e.currentTarget.checked)} /> {say('Sound')}</label>
       {on('music') && <label className="tick"><input type="checkbox" checked={music} disabled={!sound} onChange={(e) => {
-        game.feel.music.on = e.target.checked;
-        setMusic(e.target.checked);
+        game.feel.music.on = e.currentTarget.checked;
+        setMusic(e.currentTarget.checked);
       }} /> {say('Music')}</label>}
       <label>
         {say('Language')}
-        <select value={language} onChange={(e) => speak(e.target.value as Language)}>
+        <select value={language} onChange={(e) => speak(e.currentTarget.value as Language)}>
           {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
         </select>
       </label>
@@ -198,7 +199,7 @@ function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onS
 /** Switch of the player for cookies. It is off before the first answer. */
 function Cookies({ given, onAnswer }: { given: Answer; onAnswer: (given: 'yes' | 'no') => void }) {
   if (!asks) return null;
-  return <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => onAnswer(e.target.checked ? 'yes' : 'no')} /> {say('Cookies and recording')}</label>;
+  return <label className="tick"><input type="checkbox" checked={given === 'yes'} onChange={(e) => onAnswer(e.currentTarget.checked ? 'yes' : 'no')} /> {say('Cookies and recording')}</label>;
 }
 
 /** True if the page follows an order: in the photo mode only what belongs to a picture, and no photo mode without its switch. */
@@ -310,7 +311,7 @@ if (matchMedia('(pointer: coarse)').matches) view.thrift.value = 1.6;
 
 /** Shows the game behind the paper. */
 export function start(paper: Paper): void {
-  createRoot(document.getElementById('root')!).render(<App paper={paper} />);
+  render(<App paper={paper} />, document.getElementById('root')!);
   // Vercel counts visits and measures loading times without cookies. The numbers wait until the page is there.
   if (import.meta.env.DEV || (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
   const names = import.meta.env.VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG;

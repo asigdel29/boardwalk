@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 /** Most bytes of all built files together, with compression. Make the site smaller before you raise it. */
-const LIMIT = 450_000;
+const LIMIT = 375_000;
 
 const dist = join(import.meta.dir, "..", "dist");
 const files = readdirSync(dist, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());

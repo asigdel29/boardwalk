@@ -38,6 +38,8 @@ This document gives the goals, the decisions and the limits. `picture.md`, `soun
 - **The tour starts by itself one time.** A new player sees the name of the maker after about four seconds. The tour does not start by itself if the system asks for less motion.
 - **The player can always take the reins.** Each order to steer ends the tour. The tour later goes on with the next sign.
 - **The guide knows the streets.** The way to a sign never goes against a ramp, because the high end of a ramp is a wall. A player on a street without a way out starts on the nearest street that has one.
+- **The riders are part of the traffic.** Both stay in the lane on the right side. Cars wait before the crossings that the tour soon passes, and people do not step in front of a rider. A test rides whole tours through the traffic and fails at each contact.
+- **Nothing interrupts the tour.** The black pawns do not fight, and no line about a lost piece shows. The question about cookies comes after the last sign. A visitor who leaves before that gets no question, and the site does not record them.
 - **The texts have one source.** The signs show the sections of `about.html`. The page also works without JavaScript, for search engines and for readers without much time.
 - **The signs are in English.** The buttons of the guide have the language of the player.
 
@@ -48,6 +50,8 @@ This document gives the goals, the decisions and the limits. `picture.md`, `soun
 - **The game goes on without its parts.** It works without a relay, without PostHog and without the chess thread. If the graphics processor stops, the page shows a message.
 - **All code comes from the site.** The security policy allows no other source of scripts. The recorder of PostHog is thus part of the build, in a file that loads only after a yes.
 - **The build leaves out the code for headsets.** The library has this code for each page, and the game cannot use it. `src/noHeadset.ts` takes its place and saves 6 kB.
+- **The build knows only two lights.** The library has a list of 9 lights and 13 materials for pages that choose them late. `src/lights.ts` takes its place and saves 11 kB.
+- **Preact draws the menus.** It does the same work as React on this page, and it is 66 kB smaller.
 - **A check is better than a rule in a text.** `scripts/gate.sh` runs all checks, and CI runs the same script.
 
 ## Limits

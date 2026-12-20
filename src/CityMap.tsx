@@ -1,5 +1,5 @@
 // The dialog with the map of the city. A tap on the map sends the player to that place.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { COLS, DEPTH, TILE } from './city';
 import { Dialog } from './Dialogs';
 import { on } from './flags';
@@ -52,7 +52,7 @@ export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
         }}
       />
       <p>{say('{0} of {1} lost pieces of White found. {2} of {3} black pawns left. A diamond is a horse or a bike. Tap the map to walk there.', game.pieces.found.size, PIECES.length, left, RIVALS)}</p>
-      {on('heat') && <label className="tick"><input type="checkbox" checked={warm} onChange={(e) => setWarm(e.target.checked)} /> {say('Where players go')}</label>}
+      {on('heat') && <label className="tick"><input type="checkbox" checked={warm} onChange={(e) => setWarm(e.currentTarget.checked)} /> {say('Where players go')}</label>}
     </Dialog>
   );
 }

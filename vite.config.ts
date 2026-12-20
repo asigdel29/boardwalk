@@ -33,6 +33,7 @@ export default defineConfig({
       { find: /^three\/webgpu$/, replacement: 'three/src/Three.WebGPU.js' },
       { find: /^three\/tsl$/, replacement: 'three/src/Three.TSL.js' },
       { find: './XRManager.js', replacement: `${import.meta.dirname}/src/noHeadset.ts` },
+      { find: './nodes/StandardNodeLibrary.js', replacement: `${import.meta.dirname}/src/lights.ts` },
     ],
   },
 });

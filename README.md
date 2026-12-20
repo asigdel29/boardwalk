@@ -93,6 +93,7 @@ flowchart LR
 | Paper | `src/main.ts`, `src/paper.ts` | Shows the first page at once, and loads the game behind it. |
 | Game | `src/game.ts`, `src/ride.ts` | Moves the player, the rides and the camera. |
 | Tour | `src/tour.ts`, `src/gantry.ts` | Leads the player from sign to sign, and makes the signs. |
+| Streets | `src/streets.ts` | Moves the people and the cars, and tells who waits for whom. |
 | Texts of the signs | `about.html`, `src/SignPage.tsx` | One page about the maker. A sign shows one section of it. |
 | City threads | `src/builder.worker.ts` | Make the shapes of the city, away from the page. |
 | Chess thread | `src/opponent.worker.ts` | Finds the moves of the black pieces. |

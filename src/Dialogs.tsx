@@ -1,20 +1,24 @@
 // The windows over the picture: the question about cookies, the help, and the frame that all dialogs share.
-import { Fragment, useId } from 'react';
-import type { ReactNode } from 'react';
+import { Fragment } from 'preact';
+import type { ComponentChildren } from 'preact';
+import { useId } from 'preact/hooks';
 import type { Game, Hud } from './game';
 import type { Action } from './keys';
 import { PAD } from './pad';
 import { say } from './words';
 import type { Text } from './words/text';
 
+/** Puts the focus on a button when it comes into the page. */
+const focus = (button: HTMLButtonElement | null): void => button?.focus();
+
 /** Window with a title, a content, and one button that closes it. The options stand at the side, and the map is large. */
-export function Dialog({ title, done, onDone, kind = '', children }: { title: string; done: string; onDone: () => void; kind?: 'options' | 'map' | 'sign' | ''; children: ReactNode }) {
+export function Dialog({ title, done, onDone, kind = '', children }: { title: string; done: string; onDone: () => void; kind?: 'options' | 'map' | 'sign' | ''; children: ComponentChildren }) {
   const id = useId();
   return (
     <dialog open className={`alert ${kind}`} aria-labelledby={id}>
       <h1 id={id}>{title}</h1>
       {children}
-      <button type="button" autoFocus onClick={onDone}>{done}</button>
+      <button type="button" ref={focus} onClick={onDone}>{done}</button>
     </dialog>
   );
 }

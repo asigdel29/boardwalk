@@ -58,7 +58,7 @@ const BRAKES = 3;
 
 /** Metres between the player and a sign, and between the guide and a sign. The guide waits in the middle of the street, where nobody walks or drives. */
 const VIEW = 11;
-const POST = 4;
+const POST = 7;
 
 /** Metres from the middle of the street to the point where a rider turns right. */
 const WIDE = 0.5;
@@ -170,7 +170,8 @@ export class Tour {
       Object.assign(guide.at, lane[0] ?? centre(...tiles[0]), { y: 0 });
       guide.heading = Math.atan2(guide.at.x - ride.at.x, guide.at.z - ride.at.z);
     }
-    this.path = [{ ...guide.at }, ...lane, before(POST, 0)];
+    // The guide leaves the lane early enough to stop in the middle of the street without a swing.
+    this.path = [{ ...guide.at }, ...lane.slice(0, -1), before(POST, 0)];
     this.lane = [{ ...ride.at }, ...lane.slice(0, lane.findLastIndex((p) => (view.x - p.x) * last[0] + (view.z - p.z) * last[1] > 1) + 1), view];
     this.tiles = tiles;
     this.on = true;

@@ -40,12 +40,12 @@ const SKY = Math.PI * 0.58;
 const SHADE = { street: 80, isometric: 150 };
 const SHADOW_SIZE = 2048;
 
-/** Flag that the guide carries behind the saddle, so that the player sees where to go. */
+/** Flag that the guide carries behind the saddle, so that the player sees where to go. Its top stays below the letters of a sign. */
 function guideFlag(): Mesh {
   return Object.assign(new Mesh(solid((k) => {
-    k.beam([0.5, 1, -0.5], [0.5, 5.2, -0.5], 0.05, P.plain, 0.02, 6);
-    k.box([0.5, 4, -1.5], [0.05, 1.1, 1.9], P.checker, 1);
-    k.ball([0.5, 5.25, -0.5], 0.12, P.plain, 1, 1, 8);
+    k.beam([0.5, 1, -0.5], [0.5, 4.5, -0.5], 0.05, P.plain, 0.02, 6);
+    k.box([0.5, 3.5, -1.5], [0.05, 1, 1.9], P.checker, 1);
+    k.ball([0.5, 4.55, -0.5], 0.12, P.plain, 1, 1, 8);
   }), inkMaterial), { castShadow: true, matrixAutoUpdate: false });
 }
 
