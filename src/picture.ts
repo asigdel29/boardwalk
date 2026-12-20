@@ -18,7 +18,7 @@ import { air, inkTime, sunlit, view } from './shade';
 import { sunAt } from './sky';
 import type { Light } from './sky';
 import type { Thing } from './space';
-import { freeWay, waitsFor } from './streets';
+import { freeWay } from './streets';
 import type { StreetWalker } from './streets';
 import { inkMaterial, instances, outline } from './surface';
 import { Treasure } from './treasure';
@@ -257,6 +257,31 @@ export class Picture {
     music.step(game.playing ? 'chess' : game.ride ? 'ride' : walk, dt);
   }
 
+  /** Moves and draws the citizens. */
+  private drawCitizens(dt: number, held: (one: StreetWalker) => boolean, sees: (p: Vector3, radius: number) => boolean): void {
+    const { game, parts } = this;
+    for (const troop of parts.citizens) troop.clear();
+    game.citizens.forEach((w, i) => {
+      w.step(dt, held(w));
+      if (sees(w.at, 2)) parts.citizens[i % CROWD.length].put(w.at, w.heading, { stride: twelfth(w.walked * 2.4), swing: 0, burst: 0 });
+    });
+  }
+
+  /** Moves and draws the black pawns, which stop and shake when the player comes near. During the tour, they leave him in peace. */
+  private drawRivals(dt: number, held: (one: StreetWalker) => boolean, sees: (p: Vector3, radius: number) => boolean): void {
+    const { game, parts, time } = this;
+    parts.rivals.clear();
+    game.rivals.forEach(({ walker, burst }, i) => {
+      const near = !game.tour.on && walker.at.distanceTo(game.hero) < 6;
+      walker.step(dt, near || burst > 0 || held(walker));
+      if (near && !burst) {
+        walker.heading = turnTo(walker.heading, Math.atan2(game.hero.x - walker.at.x, game.hero.z - walker.at.z), dt * 6);
+      }
+      const shake = near && !burst ? 0.12 + Math.abs(Math.sin(time * 7)) * 0.16 : 0;
+      if (sees(walker.at, 2)) parts.rivals.put(walker.at, walker.heading, { stride: near ? 0 : twelfth(walker.walked * 2.4), swing: shake, burst }, i);
+    });
+  }
+
   /** Moves the world by a number of seconds and draws it. */
   private draw(frame: number): void {
     const { camera, game, parts } = this;
@@ -287,26 +312,9 @@ export class Picture {
 
     this.drawGuests(frame, sees);
     this.drawGuide();
-
-    // People do not walk into the player, or in front of a rider.
-    const riders = !game.ride ? [] : game.tour.on ? game.tour.comers(game.ride) : [game.ride];
-    const held = (one: StreetWalker): boolean => riders.some((rider) => waitsFor(one, rider)) || (!game.tour.on && one.at.distanceTo(game.hero) < 1.4);
-    for (const troop of parts.citizens) troop.clear();
-    game.citizens.forEach((w, i) => {
-      w.step(dt, held(w));
-      if (sees(w.at, 2)) parts.citizens[i % CROWD.length].put(w.at, w.heading, { stride: twelfth(w.walked * 2.4), swing: 0, burst: 0 });
-    });
-    parts.rivals.clear();
-    game.rivals.forEach(({ walker, burst }, i) => {
-      // During the tour, the pawns leave the player in peace.
-      const near = !game.tour.on && walker.at.distanceTo(game.hero) < 6;
-      walker.step(dt, near || burst > 0 || held(walker));
-      if (near && !burst) {
-        walker.heading = turnTo(walker.heading, Math.atan2(game.hero.x - walker.at.x, game.hero.z - walker.at.z), dt * 6);
-      }
-      const shake = near && !burst ? 0.12 + Math.abs(Math.sin(time * 7)) * 0.16 : 0;
-      if (sees(walker.at, 2)) parts.rivals.put(walker.at, walker.heading, { stride: near ? 0 : twelfth(walker.walked * 2.4), swing: shake, burst }, i);
-    });
+    const held = game.way();
+    this.drawCitizens(dt, held, sees);
+    this.drawRivals(dt, held, sees);
     parts.traffic.step(dt, game.hero, game.tour, camera.position, sees);
     parts.scenery.step(time, camera.position);
     parts.treasure.node.visible = on('pieces');

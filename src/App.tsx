@@ -253,6 +253,8 @@ function App({ paper }: { paper: Paper }) {
       game.open = true;
       game.feel.sound.wake();
       game.welcome();
+      // The question must not show before the first picture of the tour.
+      setHud(game.hud());
       // A yes from the last visit still counts; the server makes the cookie new.
       if (asks && lastAnswer() === 'yes') answer('yes', game.heat).catch(report);
     });

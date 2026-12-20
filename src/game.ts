@@ -20,7 +20,7 @@ import { Ride } from './ride';
 import type { Reins } from './ride';
 import { Sky } from './sky';
 import { recall, remember } from './store';
-import { StreetWalker, allStreets, crowd } from './streets';
+import { StreetWalker, allStreets, crowd, waitsFor } from './streets';
 import { STOPS, Tour, signFoot, signOn } from './tour';
 import type { SignId } from './tour';
 import { say } from './words';
@@ -451,6 +451,23 @@ export class Game {
     this.feel.hit(rival.walker.at);
   }
 
+  /** Tells which people must wait now, because the player stands in their way or a rider comes. */
+  way(): (one: StreetWalker) => boolean {
+    const { hero, ride, tour } = this;
+    if (tour.on && ride) {
+      const comers = tour.comers(ride);
+      return (one) => comers.some((rider) => waitsFor(one, rider));
+    }
+    return (one) => apart(one.at, hero) < 1.4 || (!!ride && waitsFor(one, ride));
+  }
+
+  /** Turns the eye to look over a ride that moves. On the tour, it also follows a ride that stands and turns to a sign. */
+  private chase(ride: Ride, dt: number): void {
+    if (Math.abs(ride.speed) < 1 && !this.tour.on) return;
+    this.yaw = turnTo(this.yaw, ride.heading, dt * 3.4);
+    this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 1.5);
+  }
+
   /** Places the camera behind the player, over the chessboard, or far away with a long lens for the isometric view. */
   aim(camera: PerspectiveCamera, time: number, dt: number): void {
     const { ride } = this;
@@ -465,10 +482,7 @@ export class Game {
     const t = this.flat;
     const free = time - this.lastDrag > 1.2;
     if (!iso && free && this.path.length) this.yaw = turnTo(this.yaw, this.heading, dt * 1.6);
-    if (!iso && free && ride && Math.abs(ride.speed) > 1) {
-      this.yaw = turnTo(this.yaw, ride.heading, dt * 3.4);
-      this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 1.5);
-    }
+    if (!iso && free && ride) this.chase(ride, dt);
     if (this.playing) {
       this.overBoard(camera, CALM.matches ? 1 : Math.min(1, dt * 3.5));
       return;
