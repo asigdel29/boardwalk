@@ -7,6 +7,7 @@ import { CORNERS, around, bench, flag, hydrant, lamp, postbox, trafficLight } fr
 import type { Builder, Footprint, Random } from './props';
 import { STREET_NAMES } from './texts';
 
+/** Railway track with telegraph poles and signals. */
 const rail: Builder = (k, r, lot) => {
   const vertical = codeAt(lot.x, lot.y + 1) === '+' || codeAt(lot.x, lot.y - 1) === '+';
   k.place(0, 0, 0, Number(vertical), () => {
@@ -39,6 +40,7 @@ ARCH.push([-3.3, -2.6], [-4, -2.6], [-4, -0.5]);
 /** Distance of a bridge tower from the middle of the road. */
 const TOWER = 4.2;
 
+/** Bridge with towers, lanterns and a parapet. */
 const bridge: Builder = (k, r, { x: east, y: south }) => {
   const down = isStreet(east, south - 1) && isStreet(east, south + 1);
   // Towers, lanterns and plain walls take turns.
@@ -86,6 +88,7 @@ function lantern(k: Kit): void {
   k.tube([0, 0.6, 0], 0.04, 0.38, 0.3, P.plain, 0.02, 4);
 }
 
+/** Street. Its sides follow the tiles around it, and a straight one has marks on the road. */
 const street: Builder = (k, r, lot) => {
   k.box([0, -3, 0], [TILE, 3, TILE], P.cobble, 1, 3);
   const open = SIDES.map(([dx, dy]) => isStreet(lot.x + dx, lot.y + dy));

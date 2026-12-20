@@ -49,7 +49,6 @@ test('found pieces stay found, and broken storage has none', () => {
   assert.ok(first.take(PIECES[3]));
   assert.equal(first.take(PIECES[3]), false);
   assert.deepEqual([...new Pieces().found], [3]);
-  new Pieces().reset();
   for (const text of ['{}', '[99, -1, "a", 2.5]', 'x']) {
     storage.set('pieces', text);
     assert.equal(new Pieces().found.size, 0);

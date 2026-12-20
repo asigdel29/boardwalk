@@ -44,6 +44,9 @@ const SIGHT = 12;
 /** Metres at which the player gets on a horse for the tour. A horse that is farther away comes to the player. */
 const CALL = 10;
 
+/** Metres that a tap can reach. */
+const HORIZON = 4000;
+
 /** Seconds for which news stays on the page. */
 const NEWS = 4;
 
@@ -91,6 +94,7 @@ function startPlace(): { x: number; y: number; yaw: number } {
 
 /** Everything that changes from frame to frame and must not cause a render of the page. */
 export class Game {
+  /** Place of the hero, and the direction of his look in radians. */
   readonly hero = new Vector3();
   heading: number;
   /** Phase of the legs, and the metres on foot. */
@@ -99,14 +103,18 @@ export class Game {
   /** Way that the hero walks by himself, and the black pawn or the ride at its end. */
   path: Point[] = [];
   private target: Pawn | Ride | null = null;
+  /** Ride under the hero, or null on foot, and every ride of the city. */
   ride: Ride | null = null;
   readonly rides = STATIONS.map((station) => new Ride(station));
   /** Last place on dry ground, for a ride that falls into the water. */
   private readonly dry = new Vector3();
+  /** Output to the ears and hands of the player, input from the hands, and the view. */
   readonly feel = new Feel();
   readonly hands = new Hands(this.feel.pad, this);
   readonly eye: Eye;
+  /** Sword of the hero. */
   readonly sword = new Sword(this.feel);
+  /** People and cars on the streets. */
   readonly streets = new Streets();
   /** The guided tour, and true after the player has let the reins go since its start. Only then a new order to steer ends the tour. */
   readonly tour = new Tour(this.streets);
@@ -125,6 +133,7 @@ export class Game {
   readonly heat = new Heat();
   /** Connection with the other players. */
   readonly link = new Link();
+  /** Hints for a new player. */
   private readonly lessons = new Lessons();
   /** Line of news, and the seconds for which it still stays. */
   private news = { text: '', left: 0 };
@@ -171,7 +180,8 @@ export class Game {
     if (ride) this.drive(ride, dt);
     else this.walk(dt);
     this.hop = false;
-    if (!this.playing && !tour.on) this.fight(dt);
+    if (this.playing || tour.on) this.sword.rest();
+    else this.fight(dt);
     this.search();
     streets.step(dt, hero, this.ride, tour);
     this.match.step(dt, this.playing);
@@ -216,8 +226,6 @@ export class Game {
     if (!on('tour') || this.eye.photo) return;
     this.playing = false;
     tour.lead(this.ride ?? this.call());
-    // A blow that is under way would stand still during the tour.
-    this.sword.rest();
     this.loose = false;
   }
 
@@ -344,16 +352,16 @@ export class Game {
     const caster = new Raycaster();
     caster.setFromCamera(point, this.eye.camera);
     const { origin, direction } = caster.ray;
-    const sign = signOn(origin, direction, this.city.walls.castRay(origin, direction, 4000));
+    const far = this.city.walls.castRay(origin, direction, HORIZON);
+    const sign = signOn(origin, direction, far);
     if (this.playing) this.match.tap(origin, direction);
     else if (sign) this.onRead(sign);
-    else if (!this.ride) this.sendAlong(origin, direction);
+    else if (!this.ride) this.sendAlong(origin, direction, far);
   }
 
-  /** Sends the hero to the black pawn, the ride or the square that a tap ray meets. */
-  private sendAlong(from: Vector3, way: Vector3): void {
-    const ground = way.y < 0 ? Math.min(4000, (0.1 - from.y) / way.y) : 4000;
-    const hit = this.city.walls.castRay(from, way, ground);
+  /** Sends the hero to the black pawn, the ride or the square that a tap ray meets. The next wall is `far` metres away. */
+  private sendAlong(from: Vector3, way: Vector3, far: number): void {
+    const hit = way.y < 0 ? Math.min(far, (0.1 - from.y) / way.y) : far;
     // A finger covers about a twentieth of the screen, so the target grows with distance.
     const finger = Math.tan((this.eye.camera.fov * Math.PI) / 360) * 0.1;
     const [aimed] = [...this.streets.standing, ...this.rides]
@@ -361,7 +369,7 @@ export class Game {
       .filter(({ along, miss }) => along >= 0 && along <= hit + 3 && miss <= 1 + along * finger)
       .sort((a, b) => a.miss - b.miss);
     if (aimed) this.send(aimed.target.at, aimed.target);
-    else if (hit < 4000) this.goTo({ x: from.x + way.x * hit, z: from.z + way.z * hit });
+    else if (hit < HORIZON) this.goTo({ x: from.x + way.x * hit, z: from.z + way.z * hit });
   }
 
   /** Sign that the player can read from here: the one that the guide shows, or one in front of a player on foot. */
@@ -386,7 +394,6 @@ export class Game {
   /** Takes a place behind the white pieces. */
   private sitDown(): void {
     this.playing = true;
-    this.sword.rest();
     this.send({ x: BOARD.x, z: BOARD.z + BOARD.square * 4 + 1.4 });
   }
 

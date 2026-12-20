@@ -6,6 +6,7 @@ import { drawSigns } from './signs';
 /** Order for the worker: one chunk, or the horizon if there is no chunk; levels below `from` are left out. */
 export type Order = { chunk: [number, number] | null; from: number; to: number };
 
+/** Ends when the places of all sign texts are known. */
 const ready = drawSigns();
 
 /** Builds what an order asks for and sends it to the page. */

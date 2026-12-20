@@ -26,6 +26,7 @@ function marks(game: Game): Mark[] {
   ];
 }
 
+/** Dialog with the map of the city, where the player is, and the time that players spent on each tile. */
 export function CityMap({ game, onDone }: { game: Game; onDone: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [warm, setWarm] = useState(false);

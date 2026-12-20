@@ -30,7 +30,7 @@ import { SkyChoice } from './SkyChoice';
 import { STOPS, signText } from './stops';
 import type { SignId } from './stops';
 import { PAWNS } from './streets';
-import { answer, asks, lastAnswer, noted } from './visitor';
+import { answer, asks, lastAnswer, noted, refuses } from './visitor';
 import type { Answer } from './visitor';
 import { LANGUAGES, choose, first, say } from './words';
 import type { Language } from './words';
@@ -173,12 +173,8 @@ function Notice({ given, hud, onAnswer }: { given: Answer; hud: Hud; onAnswer: (
 /** Choices about sound, music and language; the children come after them. */
 function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onSound: (on: boolean) => void; onLanguage: (language: Language) => void; children: ComponentChildren }) {
   const [music, setMusic] = useState(game.feel.music.on);
-  const [language, setLanguage] = useState(first);
   const speak = (next: Language): void => {
-    choose(next).then(() => {
-      setLanguage(next);
-      onLanguage(next);
-    }).catch(report);
+    choose(next).then(() => onLanguage(next)).catch(report);
   };
   return (
     <>
@@ -189,7 +185,7 @@ function Choices({ sound, onSound, onLanguage, children }: { sound: boolean; onS
       }} /> {say('Music')}</label>}
       <label>
         {say('Language')}
-        <select value={language} onChange={(e) => speak(e.currentTarget.value as Language)}>
+        <select value={document.documentElement.lang} onChange={(e) => speak(e.currentTarget.value as Language)}>
           {Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
         </select>
       </label>
@@ -209,10 +205,10 @@ function allowed(order: Order, photo: boolean): boolean {
   return photo ? ['photo', 'shot', 'pixels', 'sound', 'music'].includes(order) : order !== 'photo' || on('photo');
 }
 
+/** The whole page: the menu, the picture, the controls and the dialogs. */
 function App({ paper }: { paper: Paper }) {
   const [iso, setIso] = useState(false);
   const [fine, setFine] = useState(true);
-  const [shut, setShut] = useState(true);
   const [open, setOpen] = useState<Open>(null);
   const [hud, setHud] = useState<Hud>(() => game.hud());
   const [broken, setBroken] = useState(false);
@@ -252,7 +248,6 @@ function App({ paper }: { paper: Paper }) {
       setBroken(true);
     });
     void paper.opened.then(() => {
-      setShut(false);
       game.open = true;
       game.feel.sound.wake();
       game.welcome();
@@ -289,7 +284,7 @@ function App({ paper }: { paper: Paper }) {
   const commands = [
     { name: say('Isometric view'), key: keys.name('iso'), on: iso, run: orders.iso! },
     { name: say('Big pixels'), key: keys.name('pixels'), on: !fine, run: orders.pixels! },
-    { name: say('Photo mode'), key: keys.name('photo'), on: hud.photo, run: orders.photo!, gone: !on('photo') },
+    ...(on('photo') ? [{ name: say('Photo mode'), key: keys.name('photo'), on: hud.photo, run: orders.photo! }] : []),
     { name: say('Map'), key: keys.name('map'), on: open === 'map', run: orders.map! },
   ];
   return (
@@ -299,7 +294,7 @@ function App({ paper }: { paper: Paper }) {
       {hud.photo
         ? <><Stick /><PhotoBar game={game} framed={framed} onFrame={setFramed} onTake={orders.shot!} onDone={orders.photo!} /></>
         : <Controls hud={hud} />}
-      {!shut && <Notice given={given} hud={hud} onAnswer={decide} />}
+      {game.open && <Notice given={given} hud={hud} onAnswer={decide} />}
       {broken ? (
         <Dialog title={say('The picture stopped')} done={say('Try again')} onDone={() => location.reload()}>
           <p>{say('The graphics processor of this device is not available to the page.')}</p>
@@ -316,7 +311,7 @@ if (matchMedia('(pointer: coarse)').matches) view.thrift.value = 1.6;
 export function start(paper: Paper): void {
   render(<App paper={paper} />, document.getElementById('root')!);
   // Vercel counts visits and measures loading times without cookies. The numbers wait until the page is there.
-  if (import.meta.env.DEV || (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl) return;
+  if (import.meta.env.DEV || refuses) return;
   const names = import.meta.env.VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG;
   void paper.opened.then(() => {
     inject({}, names);

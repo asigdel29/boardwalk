@@ -36,6 +36,7 @@ const LESSONS: Lesson[] = [
   },
 ];
 
+/** Hints for a new player. Each one shows when it helps, and goes when the player has done what it says. */
 export class Lessons {
   /** Lessons that are not learned, and the seconds for which the first one that fits has been there. */
   private left = LESSONS;

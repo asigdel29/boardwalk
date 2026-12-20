@@ -2,6 +2,7 @@
 import { COLS, DEPTH, toTile } from './city.ts';
 import type { Point } from './city.ts';
 
+/** Map of the time that players spend on each tile. */
 export class Heat {
   /** Seconds on each tile, row by row: of this player and of the players that this page has seen. */
   readonly seconds = new Float32Array(COLS * DEPTH);

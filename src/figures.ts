@@ -259,7 +259,7 @@ const castle: Limb = (k, coat) => {
 };
 
 /** Leg of two stone blocks. */
-const stoneLeg = (): Limb => (k, coat) => {
+const stoneLeg: Limb = (k, coat) => {
   k.box([0, -0.62, 0], [0.4, 0.5, 0.42], P.ashlar, coat);
   k.box([0, -0.95, 0.06], [0.48, 0.34, 0.62], P.ashlar, coat);
 };
@@ -304,7 +304,6 @@ const book: Limb = (k) => {
 const crook: Limb = (k, _coat, trim) => {
   k.tube([0, -1.7, 0.36], 0.035, 0.04, 2.9, P.stripes, 1, 8);
   for (let i = 0; i < 12; i++) {
-    // Spiral head of the staff.
     const p = (t: number): Triple => [Math.sin(t * 0.62) * (0.27 - t * 0.016) + 0.02, 1.42 - Math.cos(t * 0.62) * (0.27 - t * 0.016), 0.36];
     k.beam(p(i - 3), p(i - 2), 0.035, P.plain, trim, 6);
   }
@@ -393,7 +392,7 @@ const clothSleeve = sleeve(P.cloth);
 const ROLES: Record<Role, Limb[]> = {
   hero: [joined(steelTrunk, helmet, plume, cape, scabbard), steelLeg, steelLeg, joined(steelArm, shield), joined(steelArm, sword)],
   pawn: [joined(steelTrunk, helmet, crest), steelLeg, steelLeg, joined(steelArm, shield), joined(steelArm, spear)],
-  rook: [castle, stoneLeg(), stoneLeg(), stoneArm(1), stoneArm(-1)],
+  rook: [castle, stoneLeg, stoneLeg, stoneArm(1), stoneArm(-1)],
   bishop: [vestments, shoe, shoe, joined(plainSleeve, book), joined(plainSleeve, crook)],
   queen: [gown, shoe, shoe, joined(puff, clothSleeve, fan), joined(puff, clothSleeve, wand)],
   king: [regalia, shoe, shoe, joined(clothSleeve, orb), joined(clothSleeve, sceptre)],
@@ -414,6 +413,7 @@ function limbGeometry(draw: Limb, black: boolean): BufferGeometry {
 export class Troop {
   /** Scene node that holds the limbs. */
   readonly node = new Object3D();
+  /** One mesh for each limb, and the place of a figure and of its limb while they are drawn. */
   private readonly limbs: InstancedMesh[];
   private readonly root = new Matrix4();
   private readonly local = new Matrix4();

@@ -23,6 +23,7 @@ type Player = {
   feel: { shake: number };
 };
 
+/** The eye of the player: it goes behind the hero, over the chessboard, or free in the photo mode. */
 export class Eye {
   readonly camera = new PerspectiveCamera(52, 1, 0.2, 1500);
   /** Angles of the look in radians: around the hero, and down. */
@@ -133,7 +134,6 @@ export class Eye {
     const room = this.flat < 0.5 ? Math.max(1.6, this.walls.castRay(head, way, distance + 0.4) - 0.4) : distance;
     camera.position.copy(head).addScaledVector(way, room);
     camera.position.y = Math.max(0.6, camera.position.y);
-    camera.up.set(0, 1, 0);
     camera.lookAt(head);
   }
 

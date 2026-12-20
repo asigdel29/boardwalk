@@ -26,6 +26,7 @@ export function curve(x: number, down: number): Tilt {
   return { x: x * force, y: -down * force };
 }
 
+/** The game controller, read one time for each frame. */
 export class Pad {
   /** Left stick, right stick, and the triggers: gas is more than 0, and the brake is less. */
   move: Tilt = { x: 0, y: 0 };
@@ -33,6 +34,7 @@ export class Pad {
   gas = 0;
   /** Buttons that are down. */
   private down = new Set<number>();
+  /** The controller at the last reading, or null. */
   private pad: Gamepad | null = null;
 
   /** Reads the controller, and returns the buttons that went down since the last frame. */

@@ -1,7 +1,7 @@
 // Pictures of the horses and the dirt bikes: instanced parts that follow the speed and the slope of each ride.
 import { Euler, Matrix4, Object3D } from 'three/webgpu';
 import type { InstancedMesh } from 'three/webgpu';
-import type { Mount } from './city';
+import type { Mount, Place } from './city';
 import { P, solid } from './kit';
 import type { Kit, Triple } from './kit';
 import { around, chessPiece } from './props';
@@ -138,6 +138,7 @@ const hinge = (base: Matrix4, joint: Triple, turn: Matrix4): Matrix4 => base.clo
 export class Stable {
   /** Scene node that holds the parts. */
   readonly node = new Object3D();
+  /** One mesh for each part, and the place of a ride and of its part while they are drawn. */
   private readonly parts: Record<'horse' | 'thigh' | 'shin' | 'chassis' | 'fork' | 'wheel', InstancedMesh>;
   private readonly root = new Matrix4();
   private readonly local = new Matrix4();
@@ -156,7 +157,7 @@ export class Stable {
   }
 
   /** Adds one ride and returns its matrix, on which a rider can sit; the next call changes the matrix. */
-  put(kind: Mount, at: { x: number; y: number; z: number }, pose: MountPose): Matrix4 {
+  put(kind: Mount, at: Place, pose: MountPose): Matrix4 {
     const { root, local, parts } = this;
     const pace = Math.min(1, Math.abs(pose.speed) / 9);
     const beat = pose.travelled * (kind === 'horse' ? 1.5 - pace * 0.45 : 0);

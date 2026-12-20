@@ -7,7 +7,7 @@ export type Mood = 'day' | 'night' | 'ride' | 'chess';
 export type Note = { at: number; length: number; height: number };
 
 /** Piece of music. */
-export type Score = {
+type Score = {
   notes: Note[];
   /** Length of the piece and of one bar in ticks, and seconds of one tick. */
   length: number;

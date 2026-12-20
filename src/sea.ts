@@ -5,6 +5,7 @@ import type { Kit } from './kit';
 import { CORNERS, around, barrel, chessPiece, crate, door, scaled } from './props';
 import type { Builder, Random } from './props';
 
+/** Wooden pier with a rowing boat. */
 const pier: Builder = (k, _r, lot) => {
   const side = lot.size * TILE;
   k.box([0, -0.35, 0], [side, 0.35, side * 0.5], P.planks);

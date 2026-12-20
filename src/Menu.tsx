@@ -5,8 +5,8 @@ import { PAWNS } from './streets';
 import { say } from './words';
 import type { Text } from './words/text';
 
-/** Command of the menu "View", with its key. A command that is on has a mark, and one that is gone does not show. */
-export type Command = { name: string; key: string; on: boolean; run: () => void; gone?: boolean };
+/** Command of the menu "View", with its key. A command that is on has a mark. */
+export type Command = { name: string; key: string; on: boolean; run: () => void };
 
 /** Dialogs that the menu opens. */
 export type Page = 'options' | 'help';
@@ -21,7 +21,7 @@ export function Menu({ hud, view, open, onOpen }: { hud: Hud; view: Command[]; o
       <button type="button" aria-pressed={open === 'anu-sigdel'} onClick={() => onOpen('anu-sigdel')}>Anu<span> Sigdel</span></button>
       <button type="button" popoverTarget="view">{say('View')}</button>
       <div id="view" popover="auto" className="drop" onClick={(e) => e.currentTarget.hidePopover()}>
-        {view.filter(({ gone }) => !gone).map(({ name, key, on, run }) => (
+        {view.map(({ name, key, on, run }) => (
           <button key={name} type="button" aria-pressed={on} onClick={run}>{name} <kbd>{key}</kbd></button>
         ))}
       </div>

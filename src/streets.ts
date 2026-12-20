@@ -1,6 +1,6 @@
 // The people and the cars on the streets, and who waits for whom. It draws nothing, so a test can ride through the traffic.
 import { Vector3 } from 'three/webgpu';
-import { LANE, LOTS, START, apart, bend, centre, isStreet, turnTo } from './city.ts';
+import { LANE, LOTS, SIDES, START, apart, bend, centre, isStreet, turnTo } from './city.ts';
 import type { Point, Way } from './city.ts';
 import type { Comer, Tour } from './tour.ts';
 
@@ -18,6 +18,7 @@ export class StreetWalker {
   /** Metres per second, and metres to the right of the middle of the street. */
   private readonly speed: number;
   private readonly offset: number;
+  /** Tile under the walker, the direction to the next one, and the point where this tile ends. */
   private tile: [number, number];
   private way: [number, number];
   private goal: Point;
@@ -50,15 +51,13 @@ export class StreetWalker {
     }
     this.at.x += (dx / distance) * move;
     this.at.z += (dz / distance) * move;
-    this.at.y = 0;
     this.walked += move;
     this.heading = turnTo(this.heading, Math.atan2(dx, dz), dt * 8);
   }
 
   /** Picks the next direction: any street except straight back, unless it is a dead end. */
   private choose(from: [number, number]): [number, number] {
-    const ways: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    const free = ways.filter(([x, y]) => isStreet(this.tile[0] + x, this.tile[1] + y));
+    const free = SIDES.filter(([x, y]) => isStreet(this.tile[0] + x, this.tile[1] + y));
     const ahead = free.filter(([x, y]) => x !== -from[0] || y !== -from[1]);
     const options = ahead.length ? ahead : free;
     return options[Math.floor(Math.random() * options.length)];
@@ -123,12 +122,15 @@ function waitsFor(person: Mover, rider: Comer): boolean {
   return comes && Math.abs(side) > 1 && Math.abs(side) < 4 && Math.sign(side) * Math.sin(person.heading - rider.heading) < -0.3;
 }
 
+/** Number of cars. The picture has room for exactly this many. */
+export const CARS = 40;
+
 /** Everybody on the streets who is not a player. */
 export class Streets {
   /** Some citizens walk faster than others, and not all on the same line. */
   readonly citizens = spread(60, 2).map((tile, i) => new StreetWalker(tile, 1.5 + (i % 3) * 0.3, i % 2 ? 2.9 : 3.2));
   pawns = hunted();
-  readonly cars = spread(40, 5).map((tile) => new StreetWalker(tile, 7, LANE));
+  readonly cars = spread(CARS, 5).map((tile) => new StreetWalker(tile, 7, LANE));
 
   /** Puts all black pawns back on the streets. */
   restart(): void {

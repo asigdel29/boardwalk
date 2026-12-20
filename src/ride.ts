@@ -1,6 +1,6 @@
 // Movement of horses and dirt bikes: speed, steering, jumps and landings. It has no graphics, so a test can drive it.
 import { clamp, groundHeight, jumpHeight } from './city.ts';
-import type { Mount, Station } from './city.ts';
+import type { Mount, Place, Point, Station } from './city.ts';
 
 /** Orders of the rider: throttle and steering from -1 to 1 (right is positive), and the two special keys. */
 export type Reins = { gas: number; steer: number; hop: boolean; boost: boolean };
@@ -17,6 +17,7 @@ const NATURE: Record<Mount, { top: number; fast: number; limit: number; pull: nu
 /** Stronger than real gravity, so that jumps feel quick. */
 const GRAVITY = 17;
 
+/** Loss of speed with the brake, in metres a second for each second. */
 const BRAKE = 24;
 
 /** Seconds after the ground falls away in which a jump still works, and seconds before the landing in which an order to jump is kept. */
@@ -25,9 +26,11 @@ const EARLY = 0.15;
 
 /** One horse or bike. */
 export class Ride {
+  /** Horse or bike. */
   readonly kind: Mount;
   /** Place of the wheels or the hooves. */
-  readonly at: { x: number; y: number; z: number };
+  readonly at: Place;
+  /** Direction of the nose in radians, and the speed in metres a second; backwards is less than 0. */
   heading: number;
   speed = 0;
   /** Vertical speed in m/s. */
@@ -148,9 +151,8 @@ export class Ride {
     this.nose += (aim + raise - this.nose) * Math.min(1, dt * (grounded ? 12 : 4));
   }
 
-  /** Place where the ride will land if it flies on without steering, or null on the ground. */
-  landing(): { x: number; z: number } | null {
-    if (this.air === 0) return null;
+  /** Place where the ride will land if it flies on without steering. */
+  landing(): Point {
     let { y } = this.at;
     let { climb } = this;
     const p = { x: this.at.x, z: this.at.z };

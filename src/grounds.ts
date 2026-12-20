@@ -7,6 +7,7 @@ import {
 import type { Builder } from './props';
 import { statueKind, statueText } from './texts';
 
+/** Small park with two paths that cross. */
 const park: Builder = (k, r) => {
   lawn(k, 7.8, 7.8);
   for (const turn of [0, 1]) k.place(0, 0.12, 0, turn, () => k.box([0, 0, 0], [1.5, 0.03, 7.8], P.checker));
@@ -21,6 +22,7 @@ const park: Builder = (k, r) => {
   lamp(k, -1.2, 1.2);
 };
 
+/** Large park with a fountain in its middle. */
 const largePark: Builder = (k, r) => {
   lawn(k, 23.6, 23.6);
   for (const turn of [0, 1]) k.place(0, 0.12, 0, turn, () => k.box([0, 0, 0], [2, 0.03, 23.6], P.checker));
@@ -39,6 +41,7 @@ const largePark: Builder = (k, r) => {
   return [[8.8, 8.8, 5]];
 };
 
+/** Tennis court with the chair of the umpire. */
 const tennis: Builder = (k) => {
   k.box([0, 0, 0], [7.6, 0.06, 7.8]);
   k.box([0, 0.03, 0], [6.2, 0.06, 7.2], P.grass, 0.6);
@@ -58,6 +61,7 @@ const tennis: Builder = (k) => {
   return [[5.8, 0.3, 1]];
 };
 
+/** Pitch with two goals. */
 const pitch: Builder = (k) => {
   lawn(k, 7.8, 7.8);
   for (const z of [-2.85, 0.95]) k.box([0, 0.1, z], [7.3, 0.03, 1.8], P.grass, 0.6);
@@ -77,6 +81,7 @@ const pitch: Builder = (k) => {
   k.ball([0.5, 0.28, 0.4], 0.18, P.checker, 1, 1, 10);
 };
 
+/** Swimming pool with a diving board. */
 const pool: Builder = (k) => {
   k.box([0, 0, 0], [7.6, 0.25, 7.6], P.cobble, 0.5);
   k.box([0, 0.25, -0.6], [6, 0.12, 5]);
@@ -92,6 +97,7 @@ const pool: Builder = (k) => {
   return [[6, 5.4, 0.5]];
 };
 
+/** Pond with water lilies and reeds. */
 const pond: Builder = (k) => {
   lawn(k, 7.8, 7.8);
   k.tube([0, 0.04, 0], 2.7, 2.8, 0.1, P.water, 0, 24);
@@ -113,6 +119,7 @@ const pond: Builder = (k) => {
   return [[5.2, 5.2, 0.5]];
 };
 
+/** Group of trees. */
 const grove: Builder = (k, r) => {
   lawn(k, 7.8, 7.8);
   for (const [i, [x, z]] of [[-2.4, -1.8], [2.2, -2.4], [1.9, 2.4], [-2.6, 2.4]].entries()) tree(k, x, z, 0.95 + r(i + 1) * 0.45);
@@ -127,6 +134,7 @@ const grove: Builder = (k, r) => {
   }
 };
 
+/** Meadow with a scarecrow. */
 const meadow: Builder = (k) => {
   lawn(k, 7.8, 7.8);
   for (let i = 0; i < 6; i++) bush(k, -3 + i * 1.2, i % 2 ? 3 : -3.1, 0.7 + (i % 3) * 0.15);
@@ -139,6 +147,7 @@ const meadow: Builder = (k) => {
   k.tube([2.4, 1.93, -1], 0.4, 0.4, 0.05, P.plain, 0.02, 12);
 };
 
+/** Statue behind a chain, with a text on its base. */
 const statue: Builder = (k, _r, lot) => {
   k.box([0, 0, 0], [5.4, 0.3, 5.4]);
   k.box([0, 0.3, 0], [4.7, 0.9, 4.7], P.ashlar);
@@ -155,6 +164,7 @@ const statue: Builder = (k, _r, lot) => {
   return [[5, 5, 7]];
 };
 
+/** Open square with chess tables, a market stall or flowers. */
 const barePlot: Builder = (k, r) => {
   // Open squares keep their middle free; things stand in the corners.
   const pick = r(11);

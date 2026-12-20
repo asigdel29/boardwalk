@@ -5,11 +5,14 @@ import { recall, remember } from './store';
 /** Loudness of everything. */
 const LOUD = 0.35;
 
+/** The sound output of the page, and the short sounds of the game. */
 export class Sound {
   /** Sound output of the browser, and the node for all sounds of the city; both are there after the first touch. */
   context: AudioContext | null = null;
   out: GainNode | null = null;
+  /** Sound of the bike while somebody rides it. */
   private motor: { wave: OscillatorNode; gain: GainNode } | null = null;
+  /** True if the player wants sound. */
   private wanted = recall('sound', true);
 
   /** True if the player wants to hear the game. */

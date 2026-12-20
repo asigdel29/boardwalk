@@ -77,6 +77,7 @@ function steelHall(k: Kit): void {
   k.sign([0, 5.2, 6.9], 'GRAND BOARD STEEL', 11, 1.1);
 }
 
+/** Steelworks: a crane over a yard of crates, and a conveyor that climbs to the hall. */
 const steelworks: Builder = (k, r) => {
   k.box([0, 0, 0], [23.6, 0.1, 23.6], P.cobble, 0.9);
   k.place(-2, 0, -3.5, 0, () => steelHall(k));
@@ -130,6 +131,7 @@ function controlTower(k: Kit): void {
   door(k, 0, 0.2, 3.1, 1.2, 2.1);
 }
 
+/** Airport with a runway, a terminal and a hangar. */
 const airport: Builder = (k) => {
   lawn(k, 31.6, 31.6);
   // Runway along x with piano keys, a centre line and lights.
@@ -234,6 +236,7 @@ function balloonStall(k: Kit, x: number, z: number): void {
   });
 }
 
+/** Fun fair with the frame of the big wheel. The wheel turns, so it belongs to the scenery. */
 const funFair: Builder = (k) => {
   k.box([0, 0, 0], [31.6, 0.1, 31.6], P.cobble);
   // Gate between two rooks.
@@ -262,6 +265,7 @@ const funFair: Builder = (k) => {
   return [[9.4, 3.6, 6, -8, -8], [9.4, 9.4, 7, 8.5, -7], [5, 5, 13, 9.5, 6], [3.4, 3.4, 4, -4, 8], [2.6, 2.6, 4, 2.6, 7.4], [4, 4, 4, 1, -11]];
 };
 
+/** Baseball field, whose scoreboard shows a chess result. */
 const baseball: Builder = (k) => {
   field(k, 15.6, 15.6, 12);
   k.place(0, 0.08, 4.6, 0, () => {
@@ -281,6 +285,7 @@ const baseball: Builder = (k) => {
   for (const x of [-7.2, 7.2]) floodlight(k, x, -7.2, 8);
 };
 
+/** Basketball court. */
 const basketball: Builder = (k) => {
   k.box([0, 0, 0], [7.7, 0.08, 7.7], P.cobble, 0.6);
   k.box([0, 0.06, 0], [6, 0.06, 7], P.planks);
@@ -299,6 +304,7 @@ const basketball: Builder = (k) => {
   bench(k, 0, -3.75);
 };
 
+/** Log cabin with a woodpile. */
 const cabin: Builder = (k, r) => {
   lawn(k, 7.8, 7.8);
   k.place(0.2, 0, -0.8, 0, () => {
@@ -325,6 +331,7 @@ const cabin: Builder = (k, r) => {
   return [[5.6, 5, 5]];
 };
 
+/** Hunting lodge with antlers under its ridge. */
 const lodge: Builder = (k) => {
   lawn(k, 15.6, 15.6);
   k.place(0, 0, -2, 0, () => {
@@ -361,6 +368,7 @@ const lodge: Builder = (k) => {
   return [[12.6, 8.6, 9, 0, -2]];
 };
 
+/** Mountain: a path winds up to the king on its summit. */
 const mountain: Builder = (k) => {
   lawn(k, 23.6, 23.6);
   // Layers of rock with a path that winds to the summit, where a king stands.
@@ -390,6 +398,7 @@ const mountain: Builder = (k) => {
   return [[17, 17, 12]];
 };
 
+/** Field for American football, with stands and floodlights. */
 const football: Builder = (k) => {
   field(k, 15.6, 15.6, 10);
   for (const z of spread(9, 1.4)) k.box([0, 0.1, z], [10.4, 0.02, 0.09]);
@@ -405,6 +414,7 @@ const football: Builder = (k) => {
   }
 };
 
+/** Oval arena with arcades outside and steps inside. */
 const stadium: Builder = (k) => {
   k.box([0, 0, 0], [23.6, 0.1, 23.6], P.cobble);
   // Oval arena: an arcade of two floors outside, steps inside.
@@ -438,6 +448,7 @@ const stadium: Builder = (k) => {
   return [[22, 19, 9]];
 };
 
+/** Office house with four floors. */
 const office: Builder = (k, r) => {
   k.box([0, 0, 0], [7.8, 0.14, 7.8], P.cobble);
   k.box([0, 0, -0.4], [6.2, 11, 5.6], P.ashlar);
@@ -456,6 +467,7 @@ const office: Builder = (k, r) => {
   return [[6.4, 6.2, 11]];
 };
 
+/** Art deco tower that gets narrower in steps. */
 const skyscraper: Builder = (k, r) => {
   k.box([0, 0, 0], [15.6, 0.14, 15.6], P.cobble);
   // Steps of an art deco tower, with fins between the windows.
@@ -522,6 +534,7 @@ function sandPit(k: Kit, x: number, z: number, size: number): void {
   }
 }
 
+/** Playground with a roundabout, a seesaw and a spring horse. */
 const playground: Builder = (k) => {
   lawn(k, 15.6, 15.6);
   k.tube([0, 0.1, 0], 6, 6, 0.06, P.dirt, 1, 28);
@@ -542,6 +555,7 @@ const playground: Builder = (k) => {
   pickets(k, 7.6, 15, 3);
 };
 
+/** Small playground. */
 const playgroundSmall: Builder = (k) => {
   lawn(k, 7.8, 7.8);
   k.box([0, 0.06, 0], [6.6, 0.08, 6.6], P.dirt);
@@ -551,6 +565,7 @@ const playgroundSmall: Builder = (k) => {
   bench(k, -2.6, 3.3);
 };
 
+/** Garage with a bike on a lift. */
 const garage: Builder = (k) => {
   k.box([0, 0, 0], [7.8, 0.1, 7.8], P.cobble);
   k.place(0, 0, -1.4, 0, () => {
@@ -597,6 +612,7 @@ function trackGate(k: Kit, z: number): void {
   });
 }
 
+/** Dirt track between tyre walls and hay bales, with gaps for walkers. */
 const track: Builder = (k, r, lot) => {
   const from = (lot.y - TRACK.from) * TILE;
   k.ground([0, 0.01, 0], TILE, TILE, 0.4, (x, z) => trackHeight(from + z + TILE / 2, x), P.dirt);

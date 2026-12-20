@@ -3,6 +3,7 @@
 /** Largest number of reports from one visit, so that an error in each frame does not flood the log. */
 const MOST = 5;
 
+/** Reports that this visit has sent. */
 let sent = 0;
 
 /** Logs an error, and sends it from a page that visitors use. */

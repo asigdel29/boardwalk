@@ -3,6 +3,7 @@
 /** Distance between neighbouring points must grow by this factor before the paper tears. */
 const TEAR = 1.55;
 
+/** Fall of the paper in pixels a second for each second. */
 const GRAVITY = 1900;
 
 /** Part of the movement that stays after one step. */

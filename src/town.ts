@@ -101,6 +101,7 @@ function garden(k: Kit, r: Random, w: number): void {
   if (r(7) < 0.6) gardenThing(k, r(9), -2.8, 2.9);
 }
 
+/** House with a garden, and with a gable to the street or dormer windows. */
 const house: Builder = (k, r, lot) => {
   const { look, skin, annex } = LOOKS[(lot.x + lot.y * 2 + Math.floor(r(1) * 2)) % 3];
   const tall = r(3) < 0.5;
@@ -245,6 +246,7 @@ function fireStairs(k: Kit, floors: number): void {
   }
 }
 
+/** Block of flats with balconies and fire stairs. */
 const flats: Builder = (k, r) => {
   const floors = 4 + Math.floor(r(1) * 3);
   const h = floors * 2.4;
@@ -325,6 +327,7 @@ function wares(k: Kit, s: number, pick: number): void {
   }
 }
 
+/** Shop, which can have more floors above it. */
 const shop: Builder = (k, r, lot) => {
   const index = LOTS.filter((l) => l.code === 's').indexOf(lot);
   const style = index % 3;
@@ -347,6 +350,7 @@ const shop: Builder = (k, r, lot) => {
   return [[6.5, 5.6, h + 0.6]];
 };
 
+/** Factory with a saw-tooth roof. */
 const factory: Builder = (k, r) => {
   body(k, 6.8, 3.6, 6.4, P.brick);
   walls(k, 6.8, 6.4, (span, reach, side) => {

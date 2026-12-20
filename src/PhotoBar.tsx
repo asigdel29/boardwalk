@@ -5,6 +5,7 @@ import { LENS } from './photo';
 import { SkyChoice } from './SkyChoice';
 import { say } from './words';
 
+/** Panel of the photo mode: the lens, the sky, the frame and the button that takes the picture. */
 export function PhotoBar({ game, framed, onFrame, onTake, onDone }: { game: Game; framed: boolean; onFrame: (on: boolean) => void; onTake: () => void; onDone: () => void }) {
   const [, redraw] = useState(0);
   const { photo } = game.eye;

@@ -1,6 +1,6 @@
 // Surface engraving: one procedural material that draws every pattern of the world from a few numbers per vertex.
 import { InstancedMesh, MeshLambertNodeMaterial } from 'three/webgpu';
-import type { BufferGeometry } from 'three/webgpu';
+import type { BufferGeometry, Vector3 } from 'three/webgpu';
 import {
   Fn, If, abs, attribute, clamp, exp2, float, floor, fract, log2, fwidth, length, max, min, mix, mod, mx_noise_float, normalGeometry, normalView, normalWorld, positionGeometry,
   positionWorld, select, sin, smoothstep, sqrt, step, texture, uv, vec2, vec3,
@@ -164,11 +164,11 @@ const engrave = (): Node => {
     wall.assign(mix(wall, 1, max(max(sill, key), frame)));
     wall.assign(mix(wall, 0, border));
     const fine = mix(wall, inside, opening);
-    const simple = mix(tone, float(1).sub(tone), step(side, 0.43).mul(within(q.y, 0.67, 2.0)));
+    const open = step(side, 0.43).mul(within(q.y, 0.67, 2.0));
+    const simple = mix(tone, float(1).sub(tone), open);
     const reach = w.x.div(1.6).toVar();
     const middle = mix(fine, simple, smoothstep(0.045, 0.07, reach));
     out.assign(mix(middle, mix(tone, float(1).sub(tone), 0.3), smoothstep(0.3, 0.6, reach)));
-    const open = step(side, 0.43).mul(within(q.y, 0.67, 2.0));
     glow.assign(mix(mix(room.y.mul(opening).mul(bars.oneMinus()), roomLight(n).mul(open), smoothstep(0.045, 0.07, reach)), 0, smoothstep(0.3, 0.6, reach)));
   }).ElseIf(is(P.pane), () => {
     const room = glass(p, fract(abs(ink.z).mul(97.31)), 0.42, 1.15);
@@ -309,7 +309,7 @@ const engrave = (): Node => {
     const star = step(abs(f.x).mul(abs(f.y)), 0.006).mul(step(length(f), 0.26));
     out.assign(mix(abs(tone.sub(max(lines, star))), mix(tone, 0.5, 0.4), smoothstep(0.03, 0.07, px)));
   }).ElseIf(is(P.ermine), () => {
-    const c = vec2(p.x, p.y).div(vec2(0.16, 0.2));
+    const c = p.div(vec2(0.16, 0.2));
     const shifted = vec2(c.x.add(mod(floor(c.y), 2).mul(0.5)), c.y);
     const f = fract(shifted).sub(0.5);
     const tail = step(abs(f.x).mul(2.4).add(abs(f.y)), 0.3);
@@ -337,7 +337,7 @@ const engrave = (): Node => {
     glow.assign(step(tone, 0.5).mul(letters));
   }).ElseIf(is(P.door), () => {
     // Two columns of raised panels.
-    const q = vec2(fract(p.x.div(0.56).add(0)).sub(0.5).mul(0.56), fract(p.y.div(0.82)).sub(0.5).mul(0.82));
+    const q = vec2(fract(p.x.div(0.56)).sub(0.5).mul(0.56), fract(p.y.div(0.82)).sub(0.5).mul(0.82));
     const edge = max(abs(q.x).sub(0.19), abs(q.y).sub(0.3));
     const lines = max(step(abs(edge), px.mul(0.5)), step(abs(edge.add(0.06)), px.mul(0.5)));
     out.assign(mix(abs(tone.sub(lines)), tone.mul(0.8).add(0.1), smoothstep(0.03, 0.06, px)));
@@ -404,6 +404,9 @@ export function outline(k: Kit, reach: number, w: number, h: number): void {
     k.box([0, 0, s * reach], [length, h, w], P.checker, 1);
   }
 }
+
+/** Tells if a thing of some size at a place can be seen. */
+export type Sight = (p: Vector3, radius: number) => boolean;
 
 /** Mesh for many copies of one form that moves; it is always drawn, because its owner leaves out the copies that nobody sees. */
 export function instances(form: BufferGeometry, room: number, castShadow = true): InstancedMesh {

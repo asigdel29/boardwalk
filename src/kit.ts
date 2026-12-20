@@ -45,7 +45,7 @@ export type Lamp = [x: number, z: number, reach: number];
 /** Collects solids and merges them into one geometry with the attributes position, normal, uv and ink. */
 export class Kit {
   /** Places that the builders marked, such as the tops of chimneys, in world coordinates. */
-  readonly marks: Vector3[] = [];
+  readonly marks: Triple[] = [];
   /** Lamps that light the ground around them, as the place and the reach of the light in metres. */
   readonly lights: Lamp[] = [];
   private readonly parts: BufferGeometry[] = [];
@@ -72,7 +72,7 @@ export class Kit {
 
   /** Stores a point of the current builder in world coordinates. */
   mark(x: number, y: number, z: number): void {
-    this.marks.push(new Vector3(x, y, z).applyMatrix4(this.base));
+    this.marks.push(new Vector3(x, y, z).applyMatrix4(this.base).toArray());
   }
 
   /** Adds the light of a lamp at a place of the current builder. */

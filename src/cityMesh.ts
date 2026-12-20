@@ -30,16 +30,19 @@ const TRIES = 3;
 /** Starts a thread that builds chunks. */
 const hire = (): Worker => new Worker(new URL('./builder.worker.ts', import.meta.url), { type: 'module' });
 
+/** The city: its chunks arrive from worker threads, one after the other. */
 export class City {
   /** Scene node that holds every chunk. */
   readonly node = new Group();
   /** Tops of chimneys, where smoke rises. */
   readonly chimneys: Vector3[] = [];
+  /** Boxes that stop walkers, the camera and taps. */
   readonly walls = new Walls();
   /** Every lamp that burns at night. */
   readonly lamps: Lamp[] = [];
   /** Part of the city that is ready, from 0 to 1. */
   ready = 0;
+  /** Chunks that are in the scene, the workers without work, the orders that wait, and the number of orders that are done. */
   private readonly tiles: Tile[] = [];
   private readonly idle: Worker[] = [];
   private jobs: Job[] = [];

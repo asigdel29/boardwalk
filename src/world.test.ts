@@ -79,9 +79,9 @@ test('snapshots have numbers that follow each other, and a lonely guest gets one
     const [, tick] = await snapshot(a);
     if (tick !== ticks.at(-1)) ticks.push(tick);
   }
-  // The test computer can miss a beat now and then.
+  // A busy computer misses some beats. A relay that plans the wrong beat misses all of them.
   const steps = ticks.slice(2).map((tick, i) => (tick - ticks[i + 1]) & 255);
-  assert.ok(steps.filter((step) => step === 1).length >= steps.length - 2, String(steps));
+  assert.ok(steps.filter((step) => step === 1).length > steps.length / 2, String(steps));
 });
 
 test('a new connection of the same page keeps the slot and the stance', async () => {

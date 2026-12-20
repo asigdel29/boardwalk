@@ -21,13 +21,13 @@ function noises({ link, streets }: Game, train: Place): Thing[] {
 }
 
 /** Gives the ears of the player all that sounds for a moment of dt seconds, and chooses the music. Only the music goes on in the photo mode. */
-export function hear(game: Game, train: Place, dt: number, night: boolean): void {
+export function hear(game: Game, train: Place, dt: number): void {
   const { feel: { music, sound, space }, hero, pieces, sky, city, eye } = game;
   if (!sound.on) return;
   const things = eye.photo || !on('space') ? [] : noises(game, train);
   const lost = PIECES.filter((_, i) => on('pieces') && !eye.photo && !pieces.found.has(i));
   const ear = { x: hero.x, y: hero.y + 1.7, z: hero.z };
-  space.step(dt, ear, eye.yaw, things, lost, sky, (from, way, limit) => city.walls.castRay(from, way, limit));
-  const walk = night ? 'night' : 'day';
+  space.step(dt, ear, eye.yaw, things, lost, sky, city.walls);
+  const walk = sky.night ? 'night' : 'day';
   music.step(game.playing ? 'chess' : game.ride ? 'ride' : walk, dt);
 }

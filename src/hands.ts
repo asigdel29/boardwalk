@@ -39,9 +39,11 @@ function belongsElsewhere({ target, code, metaKey, ctrlKey }: KeyboardEvent): bo
   return metaKey || ctrlKey || covered() || at.matches('input, select') || (at.matches('button') && ['Space', 'Enter'].includes(code));
 }
 
+/** All input of the player: keys, mouse, fingers and controller end here as wishes and orders. */
 export class Hands {
   /** Starts with the fingers on a screen without a mouse. */
   kind: Hand = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+  /** Keys that the player can change. */
   readonly keys = new Keys();
   /** Touch stick: right and forward, from -1 to 1. */
   readonly stick: Tilt = { x: 0, y: 0 };

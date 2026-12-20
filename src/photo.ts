@@ -12,7 +12,9 @@ const ROOM = { far: 90, low: 0.4, high: 80 };
 /** Speed of the camera in metres a second. */
 const PACE = 9;
 
+/** Free camera of the photo mode. It stays near the hero and above the ground. */
 export class Photo {
+  /** Place of the camera. */
   readonly eye: Vector3;
   /** Angle of view in degrees, from top to bottom. */
   lens: number;
@@ -45,7 +47,6 @@ export class Photo {
     camera.near = 0.2;
     camera.far = 1700;
     camera.position.copy(this.eye);
-    camera.up.set(0, 1, 0);
     camera.lookAt(this.eye.clone().add(new Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))));
   }
 }

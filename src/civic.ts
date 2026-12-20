@@ -7,6 +7,7 @@ import {
 } from './props';
 import type { Builder } from './props';
 
+/** Fire station with two gates and a lookout tower. */
 const fireStation: Builder = (k) => {
   k.place(0, 0, -0.4, 0, () => {
     body(k, 7, 5.6, 5.6, P.brick, 0.4);
@@ -42,6 +43,7 @@ const fireStation: Builder = (k) => {
   return [[7, 5.6, 9]];
 };
 
+/** Police station with bars in front of its windows. */
 const police: Builder = (k) => {
   k.place(0, 0, -0.7, 0, () => {
     k.box([0, 0, 0], [6.8, 5, 5], P.ashlar);
@@ -98,6 +100,7 @@ function playYard(k: Kit): void {
   k.box([0, 0, 1.6], [3.2, 0.03, 0.8], P.checker);
 }
 
+/** School with a clock tower and a yard to play in. */
 const school: Builder = (k) => {
   k.place(0, 0, -1, 0, () => {
     body(k, 13, 5.6, 6.4, P.brick);
@@ -133,6 +136,7 @@ function ambulance(k: Kit): void {
   }
 }
 
+/** Hospital with a place for a helicopter on its roof. */
 const hospital: Builder = (k, r) => {
   k.place(0, 0, -2, 0, () => {
     k.box([0, 0, 0], [8, 14.4, 8], P.windows);
@@ -196,6 +200,7 @@ function wing(k: Kit, piece: 'bishop' | 'knight'): void {
   chessPiece(k, piece, [0, 7, 2.4], 0.5, false);
 }
 
+/** University with a dome over its library, around a court with a fountain. */
 const university: Builder = (k) => {
   k.place(0, 0, -6, 0, () => {
     body(k, 20, 7.2, 7, P.brick, 0.6);
@@ -270,6 +275,7 @@ function turbineHall(k: Kit): void {
   }
 }
 
+/** Power plant with two cooling towers, a turbine hall and a pylon. */
 const powerPlant: Builder = (k) => {
   for (const x of [-3.6, 3.6]) coolingTower(k, x, -3);
   k.place(0, 0, 4, 0, () => turbineHall(k));
@@ -300,6 +306,7 @@ function mallTower(k: Kit): void {
   flag(k, 0, 14.6, 0, 2.6);
 }
 
+/** Shopping halls with roof lights. */
 const mall: Builder = (k, r) => {
   k.place(0, 0, -1, 0, () => {
     body(k, 21, 7.2, 17, P.windows, 0.6);
@@ -341,6 +348,7 @@ const mall: Builder = (k, r) => {
   return [[21.2, 20, 8]];
 };
 
+/** City hall, whose dome carries the cross of a king. */
 const cityHall: Builder = (k) => {
   for (let i = 0; i < 4; i++) k.box([0, i * 0.3, 0.4], [15.4 - i * 0.5, 0.3, 15 - i * 0.5], P.lightMarble);
   for (let i = 0; i < 4; i++) k.box([0, i * 0.3, 7.7 - i * 0.36], [7, 0.3, 0.5]);
@@ -381,6 +389,7 @@ const cityHall: Builder = (k) => {
   return [[13.6, 13.4, 12]];
 };
 
+/** Museum of captured pieces. */
 const museum: Builder = (k) => {
   for (let i = 0; i < 5; i++) k.box([0, i * 0.32, 0], [20.4 - i * 0.8, 0.32, 20.4 - i * 0.8], P.lightMarble);
   k.box([0, 1.6, -0.8], [12, 6.4, 11], P.darkMarble, 0);
@@ -407,6 +416,7 @@ const museum: Builder = (k) => {
   return [[17.6, 17.6, 9]];
 };
 
+/** Open theatre: half rings of seats look down on the stage. */
 const amphitheatre: Builder = (k) => {
   // Half rings of seats look down on the stage.
   for (let i = 0; i < 7; i++) {
@@ -434,6 +444,7 @@ const amphitheatre: Builder = (k) => {
   return [[15, 14, 2.6]];
 };
 
+/** Water tower: a round wooden tank on a frame. */
 const waterTower: Builder = (k) => {
   for (const [x, z] of CORNERS) {
     k.box([x * 1.7, 0, z * 1.7], [0.7, 0.4, 0.7], P.ashlar);
@@ -461,6 +472,7 @@ const waterTower: Builder = (k) => {
   return [[3.6, 3.6, 10]];
 };
 
+/** Chess club with a chess table at its door. */
 const chessClub: Builder = (k) => {
   k.place(0, 0, -0.5, 0, () => {
     body(k, 6.6, 3.6, 5.4, P.siding, 0.4);

@@ -9,14 +9,16 @@ export const REACH = 2.6;
 
 /** Seconds of one blow, and the part of it after which the blade comes down. */
 const BLOW = 0.38;
-const DOWN = 0.55;
+export const DOWN = 0.55;
 
+/** The sword of the hero: its blows, and the pawn that each one hits. */
 export class Sword {
   /** Part of the blow that is done, from 0 to 1; 0 while the sword rests. */
   swing = 0;
   /** True for a blow that the player ordered during the last one. */
   private again = false;
 
+  /** Makes the noise and the star of a blow. */
   private readonly feel: Pick<Feel, 'hit' | 'swing'>;
 
   /** The feel of the game makes the noise and the star of each blow. */

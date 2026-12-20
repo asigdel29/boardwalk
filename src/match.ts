@@ -8,6 +8,8 @@ import type { Role } from './figures';
 import { solid } from './kit';
 import { report } from './report';
 import { instances, outline } from './surface';
+import type { Sight } from './surface';
+import { DOWN } from './sword';
 import { passes } from './walls';
 import { say } from './words';
 
@@ -17,6 +19,7 @@ const ROLES: Role[] = ['pawn', 'hero', 'bishop', 'rook', 'queen', 'king'];
 /** Largest number of figures of each role on one side, with promoted pawns. */
 const ROOM = [8, 2, 2, 2, 9, 1];
 
+/** Speed of a piece on its way, in metres a second. */
 const PACE = 4.6;
 
 /** Figure on the board. `seed` makes its fall differ from the others. */
@@ -35,11 +38,13 @@ function squareAt({ x, z }: Vector3): number {
   return Math.min(file, row) < 0 || Math.max(file, row) > 7 ? -1 : row * 8 + file;
 }
 
+/** The game on the chess square: the rules, the opponent in a worker, and the figures that act out each move. */
 export class Match {
   /** Scene node that holds the figures and the marks. */
   readonly node = new Object3D();
   /** Hears of each blow that takes a piece. */
   onHit: (at: Vector3) => void = () => {};
+  /** The position by the rules, the figures, the positions so far, the parts of the move that are not done, and the chosen square (-1 for none). */
   private position: Position = opening();
   private pieces: Piece[] = [];
   private seen: string[] = [];
@@ -47,9 +52,12 @@ export class Match {
   private chosen = -1;
   /** Square under the frame of the keys or the controller; -1 until the player uses it. */
   private cursor = -1;
+  /** End of the game, or null while it runs. */
   private result: Result = null;
+  /** True while the opponent looks for a move, and its worker. */
   private thinking = false;
   private opponent: Worker | null = null;
+  /** Pictures of the figures by piece and side, and of the marks on the squares. */
   private readonly troops = new Map<number, Troop>();
   private readonly marks = instances(solid((k) => outline(k, BOARD.square / 2 - 0.16, 0.24, 0.07)), 32, false);
 
@@ -132,7 +140,7 @@ export class Match {
   }
 
   /** Draws the figures and the marks, if the board can be seen. */
-  draw(time: number, active: boolean, sees: (p: Vector3, radius: number) => boolean): void {
+  draw(time: number, active: boolean, sees: Sight): void {
     this.node.visible = sees(new Vector3(BOARD.x, BOARD.floor, BOARD.z), BOARD.square * 6);
     if (!this.node.visible) return;
     for (const troop of this.troops.values()) troop.clear();
@@ -176,10 +184,11 @@ export class Match {
   }
 
   /** Plays a move by the rules and orders the figures to act it out. */
-  private make({ from, to, victim, rook, queen }: Move): void {
+  private make(move: Move): void {
+    const { from, to, victim, rook, queen } = move;
     const piece = this.standing(from);
     const loser = victim < 0 ? null : this.standing(victim);
-    this.position = play(this.position, { from, to, victim, rook, queen });
+    this.position = play(this.position, move);
     this.seen.push(keyOf(this.position));
     this.chosen = -1;
     const leap = piece.kind === KNIGHT;
@@ -242,7 +251,7 @@ export class Match {
       look(other, striker);
       const before = striker.swing;
       striker.swing += dt / 0.42;
-      if (last && before < 0.55 && striker.swing >= 0.55) {
+      if (last && before < DOWN && striker.swing >= DOWN) {
         other.burst = 0.001;
         this.onHit(other.at);
       }

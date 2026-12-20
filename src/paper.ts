@@ -5,7 +5,7 @@ import { Sheet } from './sheet';
 import { typeface } from './typeface';
 import { say } from './words';
 
-/** Size of a paper cell in CSS pixels, for a window of any size about this many cells wide. */
+/** Cells of the paper across the window, if each one has at least 22 pixels. */
 const CELLS = 34;
 
 /** Tears times cell size, as a part of the short side of the window, that open the page. */
@@ -17,6 +17,7 @@ const CORNERS = [0, 1, 2, 0, 2, 3];
 /** Passes over the sheet: its shadow on the city, a black rim, and the paper. Each has an offset in pixels. */
 const PASSES: [kind: number, x: number, y: number][] = [[0, 9, 13], [1, -1, 0], [1, 1, 0], [1, 0, -1], [1, 0, 1], [2, 0, 0]];
 
+/** Shader that puts the points of the sheet on the window. */
 const VERTEX = `#version 300 es
 in vec3 place; in vec2 print;
 uniform vec2 size, offset; uniform int kind;
@@ -27,6 +28,7 @@ void main() {
   gl_Position = vec4(p.x / size.x * 2., -p.y / size.y * 2., kind == 2 ? -place.z * .001 : .6, 1);
 }`;
 
+/** Shader that gives each pass its ink: a shadow in dots, a black rim, or the printed page. */
 const FRAGMENT = `#version 300 es
 precision highp float; precision highp int;
 in vec3 at; in vec2 uv;
@@ -144,11 +146,13 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
 
 /** The sheet with its WebGL picture; a small program of its own, because the city is still loading behind it. */
 class PaperView {
+  /** The paper, the page that is printed on it, and the parts of the WebGL program. */
   readonly sheet: Sheet;
   private readonly page: OffscreenCanvasRenderingContext2D;
   private readonly gl: WebGL2RenderingContext;
   private readonly uniform: (name: string) => WebGLUniformLocation | null;
   private readonly buffers: WebGLBuffer[];
+  /** Number of tears at the last time that the triangles were made. */
   private cut = -1;
 
   constructor(private readonly width: number, private readonly height: number, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
@@ -193,7 +197,7 @@ class PaperView {
 
   /** True when the tears are long enough to let the page fall. */
   get open(): boolean {
-    return this.sheet.tears * Math.max(22, this.width / CELLS) > Math.min(this.width, this.height) * ENOUGH;
+    return this.sheet.tears * this.sheet.cell > Math.min(this.width, this.height) * ENOUGH;
   }
 
   /** Draws the sheet over a clear picture. */
@@ -228,13 +232,16 @@ export const FINE = 900;
 export class Paper {
   /** Ends when the page is gone. */
   readonly opened: Promise<void>;
+  /** Elements in front of the city, and the sheet in them (null without WebGL). */
   private readonly box = document.createElement('div');
   private readonly button = document.createElement('button');
   private view: PaperView | null = null;
+  /** Part of the city that is ready, and true from the first touch, when the sheet starts to move. */
   private part = 0;
   private moving = false;
   /** Seconds since the start of the fall; 0 while the page hangs. */
   private falling = 0;
+  /** Ends the promise `opened`. */
   private finish = (): void => {};
 
   constructor() {
@@ -311,6 +318,7 @@ export class Paper {
     this.view.sheet.drop();
   }
 
+  /** Time of the last frame. */
   private last = performance.now();
 
   /** Moves the sheet from the first touch to the end of the fall. */

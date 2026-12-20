@@ -25,15 +25,18 @@ const SHORE = -0.6;
 
 /** Draws the scene, traces ink lines and reduces the frame to pure black and white. */
 export class InkPass {
+  /** The pass over the whole picture. */
   private readonly pipeline: RenderPipeline;
+  /** Start of the dither grid in pixels, and the distance in metres at which the lines become weak. */
   private readonly anchor = uniform(new Vector2());
   private readonly fadeFrom = uniform(110);
   /** Middle of the star of a hit in picture pixels, and its size; no size means no star. */
   private readonly hit = uniform(new Vector3());
 
+  /** Canvas, for the size of the picture. */
   private readonly canvas: HTMLCanvasElement;
 
-  constructor(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, private readonly lamps: Lamps) {
+  constructor(renderer: WebGPURenderer, scene: Scene, private readonly camera: PerspectiveCamera, private readonly lamps: Lamps) {
     this.canvas = renderer.domElement;
     const scenePass: Node = pass(scene, camera, { samples: 0, minFilter: NearestFilter, magFilter: NearestFilter });
     const id = attribute('ink', 'vec4').z;
@@ -50,7 +53,8 @@ export class InkPass {
    * Aligns the dither grid and the sky with the camera, so that patterns turn with the world.
    * Flat is 1 in the isometric view, where no prop needs to make room for the hero.
    */
-  aim(yaw: number, pitch: number, camera: PerspectiveCamera, height: number, flat: number, hero: Vector3): void {
+  aim(yaw: number, pitch: number, flat: number, hero: Vector3): void {
+    const { camera, canvas: { height } } = this;
     const fov = (camera.fov * Math.PI) / 180;
     const perRadian = height / fov;
     const wrap = (n: number): number => ((Math.round(n) % 8) + 8) % 8;
@@ -67,13 +71,13 @@ export class InkPass {
   }
 
   /** Shows the star of a hit at a place in the world, or no star. */
-  star(at: Vector3 | null, camera: PerspectiveCamera): void {
+  star(at: Vector3 | null): void {
     const { value } = this.hit;
     if (!at) {
       value.z = 0;
       return;
     }
-    const { width, height } = this.canvas;
+    const { camera, canvas: { width, height } } = this;
     const far = at.distanceTo(camera.position);
     value.copy(at).project(camera);
     value.set((value.x * 0.5 + 0.5) * width, (0.5 - value.y * 0.5) * height, (3.2 * height) / (2 * far * Math.tan((camera.fov * Math.PI) / 360)));
@@ -102,7 +106,7 @@ export class InkPass {
     If(max(soaked, water).greaterThan(0.05), () => {
       const puddle = smoothstep(0.08, 0.16, mx_noise_float(vec3(place.xz.mul(0.16), 4)).add(soaked.mul(0.2)).sub(0.1)).mul(soaked).toVar();
       const ring = rings(place, distance).mul(max(puddle, water)).toVar();
-      const swell = mx_noise_float(vec3(place.xz.mul(vec2(0.9, 0.9)), air.wind)).mul(water.mul(0.05).add(0.012)).add(ring.mul(0.05));
+      const swell = mx_noise_float(vec3(place.xz.mul(0.9), air.wind)).mul(water.mul(0.05).add(0.012)).add(ring.mul(0.05));
       const seen = reflect(vec3(way.x.add(swell), way.y.negate(), way.z.add(swell)).normalize()).toVar();
       // The flatter the view, the more a surface sends back (Schlick).
       const fresnel = way.normalize().y.abs().oneMinus().pow(5).mul(0.96).add(0.04);

@@ -5,6 +5,7 @@ import type { Box, Place, Point } from './city.ts';
 /** Box on the ground with its height in metres. A height below 0 is water, which stops only what is on the ground. */
 export type Blocker = Box & { height: number };
 
+/** The walls, filed by tile, so that a ray or a walker asks only the boxes near it. */
 export class Walls {
   /** The boxes that touch each tile, by the number of the tile. */
   private readonly grid = new Map<number, Blocker[]>();

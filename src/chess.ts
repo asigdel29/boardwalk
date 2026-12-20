@@ -1,10 +1,10 @@
 // Rules of chess and a small opponent. Squares count from a8 (0) to h1 (63); white pieces are positive numbers.
 
 /** Piece numbers; black pieces have the same numbers with a minus sign. */
-export const PAWN = 1;
+const PAWN = 1;
 export const KNIGHT = 2;
 export const BISHOP = 3;
-export const ROOK = 4;
+const ROOK = 4;
 export const QUEEN = 5;
 export const KING = 6;
 
@@ -20,6 +20,7 @@ export type Result = 'white' | 'black' | 'draw' | null;
 /** Castling rights: white king side, white queen side, black king side, black queen side. */
 const RIGHTS = { 63: 1, 56: 2, 60: 3, 7: 4, 0: 8, 4: 12 } as Record<number, number>;
 
+/** Steps of the bishop, the rook, the knight, and of the queen and the king. */
 const DIAGONAL = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
 const STRAIGHT = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const JUMPS = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
@@ -205,6 +206,7 @@ function judge({ board, side }: Position): number {
   return sum * side;
 }
 
+/** Value of a mate, larger than the value of all pieces. */
 const MATE = 100000;
 
 /** Finds a move for the side to move within a time in milliseconds. */

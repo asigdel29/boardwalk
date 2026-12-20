@@ -4,8 +4,10 @@ import { FAIR, KERB, centre } from './city';
 import { P, solid } from './kit';
 import type { Corner, Kit, Triple } from './kit';
 import { around, spokedWheel } from './props';
+import { CARS } from './streets';
 import type { StreetWalker } from './streets';
 import { inkMaterial, instances } from './surface';
+import type { Sight } from './surface';
 
 /** Measures of a car that depend on its type, in metres; the outlines show the side view with the front to +x. */
 type Model = {
@@ -16,6 +18,7 @@ type Model = {
   windscreen: { height: number; lean: number; at: Triple };
 };
 
+/** Form of the taxi. */
 const TAXI: Model = {
   side: [[-2.1, 0.45], [2.1, 0.45], [2.18, 0.75], [2, 1.05], [0.95, 1.2], [0.45, 1.78], [0.15, 1.9], [-0.85, 1.9], [-1.25, 1.72], [-1.75, 1.2], [-2.15, 1]],
   panes: [[-1.25, 1.24], [0.78, 1.24], [0.36, 1.72], [0.1, 1.78], [-0.8, 1.78], [-1.05, 1.66]],
@@ -23,6 +26,7 @@ const TAXI: Model = {
   windscreen: { height: 0.6, lean: -0.71, at: [0, 1.32, 0.97] },
 };
 
+/** Form of the van. */
 const VAN: Model = {
   side: [[-2.1, 0.45], [2.1, 0.45], [2.15, 0.8], [2, 1.1], [1.2, 1.22], [0.75, 2], [0.5, 2.2], [-2, 2.25], [-2.15, 2]],
   panes: [[0.35, 1.28], [1, 1.28], [0.68, 1.9], [0.35, 1.95]],
@@ -142,7 +146,7 @@ export class Traffic {
   /** Scene node that holds the car groups. */
   readonly node = new Object3D();
   /** Four models: white taxi, black taxi, white van, black van. */
-  private readonly meshes = [0, 1, 2, 3].map((i) => instances(solid((k) => car(k, i % 2 === 1, i > 1)), 10));
+  private readonly meshes = [0, 1, 2, 3].map((i) => instances(solid((k) => car(k, i % 2 === 1, i > 1)), CARS / 4));
   private readonly matrix = new Matrix4();
 
   constructor() {
@@ -150,7 +154,7 @@ export class Traffic {
   }
 
   /** Draws the cars that `sees` accepts. */
-  draw(cars: StreetWalker[], sees: (p: Vector3, radius: number) => boolean): void {
+  draw(cars: StreetWalker[], sees: Sight): void {
     for (const mesh of this.meshes) mesh.count = 0;
     cars.forEach((car, i) => {
       if (!sees(car.at, 3)) return;
@@ -185,6 +189,7 @@ const HARBOURS = [{ x: 284, z: 264, reach: 22 }, { x: 170, z: 290, reach: 30 }, 
 export class Scenery {
   /** Scene node that holds every prop. */
   readonly node = new Object3D();
+  /** Train with a steam locomotive and its cars. */
   readonly train = prop((k) => {
     // Locomotive.
     k.box([6, 0.9, 0], [6.4, 0.4, 2.2], P.metal, 0.03);
@@ -221,6 +226,7 @@ export class Scenery {
       k.box([x + 3.3, 1, 0], [0.8, 0.14, 0.2], P.plain, 0.03);
     }
   });
+  /** Biplane with a banner in tow. */
   private readonly plane = prop((k) => {
     // Biplane with a banner in tow.
     k.reshape((c) => c.turned([0, 0, 0], [[0.1, 0], [0.4, 1], [0.8, 4.6], [0.85, 6.6], [0.7, 7.6], [0, 7.8]], P.metal, 1, 14), (g) => g.rotateX(Math.PI / 2).translate(0, 0.6, -3.8));
@@ -244,6 +250,7 @@ export class Scenery {
     k.beam([0, 0.7, -4], [0, 0.6, -7], 0.02, P.plain, 0.02, 4);
     for (const s of [-1, 1]) k.place(s * 0.04, -0.7, -17, s, () => k.sign([0, 0, 0], 'YOUR MOVE', 20, 2.8, false));
   });
+  /** Sailing boats, one for each harbour. */
   private readonly boats = HARBOURS.map((_home, n) => prop((k) => {
     k.reshape((c) => {
       c.plate([0, 0, 0], [[-0.85, -2.4], [0.85, -2.4], [1.05, 0], [0.6, 1.9], [0, 3], [-0.6, 1.9], [-1.05, 0]], 1, P.planks, 1, 0.1);
@@ -262,6 +269,7 @@ export class Scenery {
     });
     for (const z of [2.9, -2.3]) k.beam([0, 7.2, 0.5], [0, 0.8, z], 0.02, P.plain, 0.02, 4);
   }));
+  /** Hot-air balloon. */
   private readonly balloon = prop((k) => {
     k.turned([0, 0, 0], [[0.9, 0], [2.6, 3], [4.3, 6.4], [4.7, 8.6], [3.9, 11], [2.2, 12.5], [0, 13]], P.checker, 1, 24);
     k.ring([0, 7.6, 0], 4.62, 0.14, 'y', P.plain, 0.02, 24);
@@ -269,6 +277,7 @@ export class Scenery {
     k.box([0, -3.5, 0], [1.5, 1.1, 1.5], P.planks);
     k.box([0, -2.5, 0], [1.7, 0.16, 1.7], P.plain, 0.02);
   });
+  /** Gulls over the water, and smoke over the chimneys. */
   private readonly gulls = instances(solid(gull), GULLS, false);
   private readonly smoke = instances(solid((k) => {
     for (const [x, y, z, r] of [[0, 0, 0, 0.5], [0.42, 0.12, 0.1, 0.36], [-0.38, 0.1, -0.1, 0.34], [0.05, 0.36, 0.05, 0.36]]) k.ball([x, y, z], r, P.plain, 1, 0.9, 10, 1);
@@ -292,6 +301,7 @@ export class Scenery {
     k.tube([0, -0.5, 0], 0.1, 1, 0.5, P.stripes, 1, 14);
     k.tube([0, -1.3, 0], 0.04, 0.04, 1.3, P.plain, 0.02, 5);
   }), CABINS);
+  /** Middle of the big wheel. */
   private readonly hub: Vector3;
 
   constructor(private readonly chimneys: Vector3[]) {
@@ -300,6 +310,7 @@ export class Scenery {
     const turn = new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), FACING);
     this.hub = new Vector3(FAIR.x + turn.x, turn.y + KERB, FAIR.z + turn.z);
     this.wheel.position.copy(this.hub);
+    this.train.rotation.y = -Math.PI / 2;
     this.node.add(this.wheel, this.cabins);
     this.node.add(this.train, this.plane, this.balloon, this.smoke, this.gulls, ...this.boats);
   }
@@ -310,7 +321,6 @@ export class Scenery {
     const swing = Math.sin(time * 0.06);
     const track = centre(5, 32);
     this.train.position.set(track.x, 0.2, track.z + swing * 108);
-    this.train.rotation.y = -Math.PI / 2;
     const turn = time * 0.07;
     this.plane.position.set(210 + Math.sin(turn) * 130, 52, 190 + Math.cos(turn) * 120);
     this.plane.rotation.set(0, turn + Math.PI / 2, -0.22);

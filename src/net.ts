@@ -17,7 +17,7 @@ export type Stance = {
 type Guest = Stance & { id: number; speed: number; travelled: number; blow: number };
 
 /** Snapshot of a world: the slot of this player, the tick, and the stance of everybody by slot. */
-export type Snapshot = { self: number; tick: number; stances: Map<number, Stance> };
+type Snapshot = { self: number; tick: number; stances: Map<number, Stance> };
 
 /** Bytes of one stance: slot, x, z, y, heading, flags, nose and lean. The relay in api/world.ts writes the slot. */
 const SIZE = 10;
@@ -55,6 +55,7 @@ const FORGET = 3000;
 /** The map starts here, so that places a little outside of it are not negative. */
 const MARGIN = 20;
 
+/** Rides by the number that a packet has for them. */
 const MOUNTS: (Mount | null)[] = [null, 'horse', 'bike'];
 
 /** Writes a stance in centimetres and 256 steps of a turn. */
@@ -107,7 +108,7 @@ function blend(a: Stance, b: Stance, t: number): Stance {
 function advance(id: number, now: Stance, was: Guest | undefined, dt: number): Guest {
   if (!was) return { ...now, id, speed: 0, travelled: 0, blow: 0 };
   const step = apart(was, now);
-  // One blow of the sword takes as long as that of the hero, also when the news about it is short.
+  // A blow of the sword goes on to its end, also when the news about it is short.
   const blow = was.blow || now.swing ? was.blow + dt / 0.42 : 0;
   return {
     ...now, id, blow: blow >= 1 ? 0 : blow,
@@ -174,6 +175,7 @@ export class Guests {
 
 /** Connection with the relay, which comes back by itself after a loss. */
 export class Link {
+  /** The other players. */
   readonly guests = new Guests();
   /** Random number of this page, by which the relay knows it again on a new connection. No other guest sees it. */
   private readonly name = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -184,6 +186,7 @@ export class Link {
   private sent = -REST;
   private packet = new Uint8Array(SIZE);
   private moved = 0;
+  /** Milliseconds before the next try. */
   private wait = RETRY[0];
   /** Time for the next new connection. */
   private next = 0;

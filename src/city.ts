@@ -83,7 +83,7 @@ const OPEN = '#=+,TpgdbxXNBkyzr';
 export const LOW = '#=dbx';
 
 /** Way to the front after 0 to 3 quarter turns, as the sine and the cosine: south, east, north, west. */
-export const SIDES = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+export const SIDES: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0]];
 
 /** A building or ground feature, with its footprint origin and side in tiles. */
 export type Lot = { code: string; x: number; y: number; size: number };

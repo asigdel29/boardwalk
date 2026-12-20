@@ -92,7 +92,7 @@ export function buildChunk(cx: number, cy: number): Built {
     blockers.push({ ...rampEnd(at), height: RAMP.height - 0.25 });
   }
   coast(k, cx * CHUNK, cy * CHUNK);
-  return { pieces: k.pieces(), blockers, chimneys: k.marks.map((m) => [m.x, m.y, m.z]), lamps: k.lights };
+  return { pieces: k.pieces(), blockers, chimneys: k.marks, lamps: k.lights };
 }
 
 /** Builds the sea and everything on the horizon. */

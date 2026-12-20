@@ -25,6 +25,7 @@ const KINDS = {
   fog: { rain: 0, snow: 0, fog: 1, cloud: 0.5, wind: 0 },
 } satisfies Record<string, Air>;
 
+/** Name of a kind of weather. */
 export type Weather = keyof typeof KINDS;
 
 /** Every kind of weather, in the order of the menu. */
@@ -77,19 +78,23 @@ export class Sky {
   hour = START_HOUR;
   /** True while the clock runs. */
   runs = true;
+  /** Weather at this moment, which goes slowly from one kind to the next. */
   readonly air: Air = { ...KINDS.clear };
   /** Water and snow that lie on the ground, from 0 to 1. */
   wet = 0;
   cover = 0;
   /** Hears of each flash of lightning, with its distance in metres. */
   onFlash: (distance: number) => void = () => {};
+  /** Weather that the city has chosen. */
   private now: Weather = 'clear';
   /** Weather that the player wants, or null for the weather of the city. */
   private wish: Weather | null = null;
+  /** Seconds until the city chooses again. */
   private left = FIRST;
   /** Seconds since the last flash. */
   private dark = 0;
 
+  /** Source of the random numbers. */
   private readonly random: () => number;
 
   /** The random numbers come from outside, so that a test can choose them. */
@@ -100,6 +105,11 @@ export class Sky {
   /** Kind of weather at this moment. */
   get weather(): Weather {
     return this.wish ?? this.now;
+  }
+
+  /** True while the lamps are lit. */
+  get night(): boolean {
+    return this.light().lamps > 0.5;
   }
 
   /** Weather that the player chose, or null. */

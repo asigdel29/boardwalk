@@ -19,17 +19,17 @@ body {
 main { flex: 1; min-height: 0; }
 
 /* Text of the page for a reader without JavaScript. */
-.plain { display: none; }
+.unscripted { display: none; }
 @media (scripting: none) {
   html, body { height: auto; overflow: auto; background: #fff; }
   #root { display: none; }
-  .plain { display: block; max-width: 760px; margin: auto; padding: 24px; line-height: 1.25; }
+  .unscripted { display: block; max-width: 760px; margin: auto; padding: 24px; line-height: 1.25; }
 }
 
 canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
 
 button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; cursor: pointer; }
-button:focus-visible, [data-hand='pad'] :focus { outline: 2px dashed #000; outline-offset: 2px; }
+button:focus-visible, a:focus-visible, [data-hand='pad'] :focus { outline: 2px dashed #000; outline-offset: 2px; }
 
 .menu {
   display: flex;
@@ -43,12 +43,10 @@ button:focus-visible, [data-hand='pad'] :focus { outline: 2px dashed #000; outli
 .menu button { padding: 0 12px; }
 .menu button:hover, .menu button[aria-pressed='true'] { background: #000; color: #fff; }
 .menu button:focus-visible { outline-offset: -5px; }
-.menu .hint { padding: 5px 18px 0 0; }
+.menu :is(.hint, .players, .clock) { padding: 5px 18px 0 0; }
 .menu .hint i { display: inline-block; width: 14px; height: 18px; margin-left: 4px; background: #000; clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); }
-.menu .players { padding: 5px 18px 0 0; }
 .menu output { padding-top: 5px; }
 .menu > button:last-of-type { margin-right: auto; }
-.menu .clock { padding: 5px 18px 0 0; }
 
 /* Menu that comes down from its title. */
 .drop {
@@ -100,7 +98,7 @@ button:focus-visible, [data-hand='pad'] :focus { outline: 2px dashed #000; outli
 .options { width: min(400px, calc(100vw - 16px)); max-height: calc(100dvh - 48px); margin: 8px 8px auto auto; overflow-y: auto; }
 .alert .tick { justify-content: start; }
 input[type='checkbox'] { width: 18px; height: 18px; margin: 0; }
-input[type='range'] { flex: 1; accent-color: #000; }
+input[type='range'] { flex: 1; }
 select { font: inherit; color: inherit; background: #fff; border: 2px solid #000; border-radius: 0; padding: 2px 6px; }
 .alert button {
   display: block;
@@ -113,7 +111,7 @@ select { font: inherit; color: inherit; background: #fff; border: 2px solid #000
   box-shadow: 0 0 0 3px #fff, 0 0 0 7px #000;
 }
 /* Button that goes to a different place and does not close the dialog. */
-.alert .plain { display: block; min-width: 0; margin: 0 8px 18px; box-shadow: none; }
+.alert .plain { min-width: 0; margin: 0 8px 18px; box-shadow: none; }
 .keys { max-height: calc(100dvh - 320px); margin: 0 8px 14px; padding: 0; overflow-y: auto; list-style: none; }
 .keys li { display: flex; align-items: center; justify-content: space-between; min-height: 36px; }
 .alert .keys button { min-width: 92px; min-height: 30px; margin: 0 4px 0 0; padding: 0 8px; border-radius: 6px; box-shadow: none; }
@@ -175,7 +173,6 @@ kbd { font: inherit; padding-left: 8px; }
 .paper :is(button, a) { min-width: 92px; pointer-events: auto; }
 .paper a { display: grid; place-items: center; text-decoration: none; }
 a { color: inherit; text-underline-offset: 3px; }
-a:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 
 .status {
   position: fixed;

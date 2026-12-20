@@ -18,6 +18,7 @@ import { sunAt } from './sky';
 import type { Light } from './sky';
 import { PAWNS } from './streets';
 import { inkMaterial, instances, outline } from './surface';
+import type { Sight } from './surface';
 import { Treasure } from './treasure';
 
 /** Roles of the people on the streets. */
@@ -25,9 +26,6 @@ const CROWD: Role[] = ['pawn', 'queen', 'bishop', 'rook', 'king'];
 
 /** Figures for other players. The limit of a world in api/world.ts must not be higher. */
 const GUESTS = 100;
-
-/** Tells if a thing of some size at a place can be seen. */
-type Sight = (p: Vector3, radius: number) => boolean;
 
 /** Strength of the sun and of the light from the sky, at the start of a visit. */
 const SUN = Math.PI * 1.1;
@@ -66,14 +64,17 @@ function markerMesh(): Mesh {
 export class Picture {
   /** Picture pixels for each CSS pixel. */
   scale = 1;
+  /** The renderer, and the camera that the game moves. */
   private readonly renderer = new WebGPURenderer();
   private readonly camera: PerspectiveCamera;
   /** The sun by day and the moon at night, and the light from the sky and from the ground. */
   private readonly sun = new DirectionalLight(0xffffff, SUN);
   private readonly dome = new HemisphereLight(0xffffff, 0xffffff, SKY);
+  /** Light of the lamps, the pass that makes the picture black and white, and the props and figures. */
   private readonly lamps = new Lamps();
   private readonly ink: InkPass;
   private readonly parts;
+  /** Hears of each change of the texts on the page. */
   private onHud: (hud: Hud) => void = () => {};
   /** Size and scale of the canvas, time of the last picture, step of the last shadow, and the last texts. */
   private shape = '';
@@ -273,8 +274,8 @@ export class Picture {
     game.step(frame);
     const { city, eye, feel, hero, time } = game;
     inkTime.value = time;
-    this.ink.star(feel.star ? feel.spot : null, camera);
-    this.ink.aim(eye.yaw, eye.pitch, camera, this.renderer.domElement.height, eye.flat, hero);
+    this.ink.star(feel.star ? feel.spot : null);
+    this.ink.aim(eye.yaw, eye.pitch, eye.flat, hero);
 
     const reaches = this.reach();
     // One who touches the eye would fill the picture.
@@ -307,7 +308,7 @@ export class Picture {
     const light = game.sky.light();
     this.weather(light);
     this.followSun(new Vector3(...light.way));
-    hear(game, parts.scenery.train.position, dt, light.lamps > 0.5);
+    hear(game, parts.scenery.train.position, dt);
     const hud = game.hud();
     const text = JSON.stringify(hud);
     if (text !== this.hud) this.onHud(hud);

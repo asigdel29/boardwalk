@@ -22,7 +22,7 @@ const BOT_BLOCK = /<!--\s*([\w-]+)-begin\s*-->[\s\S]*?<!--\s*\1-end\s*-->/g;
 const NOT_VISIBLE = /<pre\b[\s\S]*?<\/pre>|<code\b[\s\S]*?<\/code>|<!--[\s\S]*?-->/g;
 
 /** The settings that differ between repositories. */
-export interface EvidenceConfig {
+interface EvidenceConfig {
   /** Globs of the files that a user sees. */
   clientPaths: readonly string[];
   /** The level-2 headings that each body must have. */
@@ -32,7 +32,7 @@ export interface EvidenceConfig {
 }
 
 /** The parts of a pull request that the rules read. */
-export interface PullRequest {
+interface PullRequest {
   /** The Markdown body. */
   body: string;
   /** The label names. */
@@ -42,7 +42,7 @@ export interface PullRequest {
 }
 
 /** One result of the check. Only an `error` fails the job. */
-export interface Finding {
+interface Finding {
   /** How the job treats the finding. */
   level: "error" | "warning";
   /** The text that tells the author what to do. */
