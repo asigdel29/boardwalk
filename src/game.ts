@@ -286,6 +286,9 @@ export class Game {
       if (far(horse) > CALL) Object.assign(horse.at, { x: this.hero.x, y: this.hero.y, z: this.hero.z });
       this.mount(horse);
     }
+    // A blow that is under way would stand still during the tour.
+    this.swing = 0;
+    this.again = false;
     tour.lead(this.ride!);
     this.loose = false;
   }

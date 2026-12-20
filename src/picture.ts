@@ -18,7 +18,7 @@ import { air, inkTime, sunlit, view } from './shade';
 import { sunAt } from './sky';
 import type { Light } from './sky';
 import type { Thing } from './space';
-import { freeWay } from './streets';
+import { freeWay, takes } from './streets';
 import type { StreetWalker } from './streets';
 import { inkMaterial, instances, outline } from './surface';
 import { Treasure } from './treasure';
@@ -117,7 +117,9 @@ export class Picture {
     const scene = new Scene().add(this.dome, this.sun, chosen, parts.marker, parts.flag);
     scene.add(...[game.city, game.match, ...moving].map(({ node }) => node));
     this.ink = new InkPass(this.renderer, scene, this.camera, this.lamps);
-    game.tour.room = (ride) => freeWay(ride, parts.traffic.cars, [...game.citizens, ...game.rivals.map(({ walker }) => walker)]);
+    const people = (): StreetWalker[] => [...game.citizens, ...game.rivals.filter(({ burst }) => !burst).map(({ walker }) => walker)];
+    game.tour.room = (ride) => freeWay(ride, parts.traffic.cars, people());
+    game.tour.taken = (place) => takes(place, [...parts.traffic.cars, ...people()]);
     // Lets a test read positions and find screen points; not in the production build.
     if (import.meta.env.DEV) Object.assign(window, { game, parts, camera: this.camera, renderer: this.renderer });
   }

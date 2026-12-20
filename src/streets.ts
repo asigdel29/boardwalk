@@ -1,6 +1,6 @@
 // The people and the cars on the streets, and who waits for whom. It draws nothing, so a test can ride through the traffic.
 import { Vector3 } from 'three/webgpu';
-import { LANE, LOTS, bend, isStreet, turnTo } from './city.ts';
+import { LANE, LOTS, apart, bend, isStreet, turnTo } from './city.ts';
 import type { Point, Way } from './city.ts';
 import type { Comer, Tour } from './tour.ts';
 
@@ -89,18 +89,24 @@ function seen({ at, heading }: Mover, p: Point): [front: number, side: number] {
   return [dx * Math.sin(heading) + dz * Math.cos(heading), dx * Math.cos(heading) - dz * Math.sin(heading)];
 }
 
-/** True if a point is in the way of a car. */
-function blocks(p: Point, car: Mover): boolean {
+/** True if a point is in the way of a car, at most some metres beside its middle. */
+function blocks(p: Point, car: Mover, wide = 1.8): boolean {
   const [front, side] = seen(car, p);
-  return front > 0 && front < 6 && Math.abs(side) < 1.8;
+  return front > 0 && front < 6 && Math.abs(side) < wide;
 }
 
-/** Moves all cars. A car waits for the hero and for the car in front, and before a crossing that the tour closes. */
+/** True if someone goes in the same direction as a car. */
+const follows = (car: Mover, other: Mover): boolean => Math.cos(other.heading - car.heading) > 0.7;
+
+/** Moves all cars. A car waits for the hero, for the guide and the car in front, and before a crossing that the tour closes. */
 export function drive(cars: StreetWalker[], dt: number, hero: Point, tour: Tour): void {
+  const { guide, on } = tour;
   cars.forEach((car, i) => {
     // Two cars that are each in front of the other do not both wait.
-    const queue = cars.some((o, j) => o !== car && Math.cos(o.heading - car.heading) > 0.7 && blocks(o.at, car) && (j < i || !blocks(car.at, o)));
-    car.step(dt, queue || blocks(hero, car), (from, to) => tour.closes(from, to));
+    const queue = cars.some((o, j) => o !== car && follows(car, o) && blocks(o.at, car) && (j < i || !blocks(car.at, o)));
+    // The guide at a sign stands in the middle of the street, so the cars beside him go on.
+    const led = on && follows(car, guide) && blocks(guide.at, car, 1.5);
+    car.step(dt, queue || led || blocks(hero, car), (from, to) => tour.closes(from, to));
   });
 }
 
@@ -123,3 +129,6 @@ export function freeWay(rider: Mover, cars: Mover[], people: Mover[]): number {
   });
   return Math.min(...free(cars, 2.3, 1.5), ...free(people, 0.4, 0.9));
 }
+
+/** True if a place is too near to a car or a person for a rider who starts there. */
+export const takes = (place: Point, others: Mover[]): boolean => others.some(({ at }) => apart(at, place) < 7);
