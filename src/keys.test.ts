@@ -24,6 +24,14 @@ test('the changes stay for the next visit, and go with a reset', () => {
   assert.equal(new Keys().action('KeyW'), 'forward');
 });
 
+test('an action that is new in this version gets a free key if the player has used its first key', () => {
+  storage.set('keys', '{"iso":"KeyT"}');
+  const keys = new Keys();
+  assert.equal(keys.action('KeyT'), 'iso');
+  assert.equal(keys.action('KeyI'), 'tour');
+  keys.reset();
+});
+
 test('keys of the browser and broken storage change nothing', () => {
   const keys = new Keys();
   for (const code of ['Escape', 'Tab', 'Enter', 'ArrowLeft', 'F5', 'MetaLeft']) assert.equal(keys.change('run', code), false);

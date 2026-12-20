@@ -5,7 +5,7 @@ import { say } from './words.ts';
 /** First key of each action, by its place on the keyboard. */
 const FIRST = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', strike: 'Space', use: 'KeyE',
-  iso: 'KeyI', pixels: 'KeyP', photo: 'KeyF', map: 'KeyC', sound: 'KeyM', music: 'KeyN',
+  iso: 'KeyI', pixels: 'KeyP', photo: 'KeyF', map: 'KeyC', tour: 'KeyT', sound: 'KeyM', music: 'KeyN',
 };
 
 /** Thing that the player can order with a key or a button. */
@@ -33,7 +33,7 @@ export class Keys {
     const kept = recall<Record<string, unknown>>('keys', {});
     for (const action of ACTIONS) {
       const code = kept[action];
-      if (typeof code === 'string' && !TAKEN.test(code)) this.codes[action] = code;
+      if (typeof code === 'string' && !TAKEN.test(code)) this.put(action, code);
     }
   }
 
@@ -42,12 +42,17 @@ export class Keys {
     return ACTIONS.find((action) => this.codes[action] === code) ?? SPARE[code];
   }
 
-  /** Gives an action a new key. An action that had this key gets the old one. The result is false for a key that is not free to use. */
-  change(action: Action, code: string): boolean {
-    if (TAKEN.test(code)) return false;
+  /** Gives an action a key. An action that had this key gets the old one. */
+  private put(action: Action, code: string): void {
     const other = ACTIONS.find((a) => this.codes[a] === code);
     if (other) this.codes[other] = this.codes[action];
     this.codes[action] = code;
+  }
+
+  /** Changes the key of an action, also for the next visit. The result is false for a key that is not free to use. */
+  change(action: Action, code: string): boolean {
+    if (TAKEN.test(code)) return false;
+    this.put(action, code);
     remember('keys', this.codes);
     return true;
   }

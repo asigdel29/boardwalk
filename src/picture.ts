@@ -38,6 +38,15 @@ const SKY = Math.PI * 0.58;
 const SHADE = { street: 80, isometric: 150 };
 const SHADOW_SIZE = 2048;
 
+/** Flag that the guide carries behind the saddle, so that the player sees where to go. */
+function guideFlag(): Mesh {
+  return Object.assign(new Mesh(solid((k) => {
+    k.beam([0.5, 1, -0.5], [0.5, 5.2, -0.5], 0.05, P.plain, 0.02, 6);
+    k.box([0.5, 4, -1.5], [0.05, 1.1, 1.9], P.checker, 1);
+    k.ball([0.5, 5.25, -0.5], 0.12, P.plain, 1, 1, 8);
+  }), inkMaterial), { castShadow: true, matrixAutoUpdate: false });
+}
+
 /** Limbs move in twelve steps a second, like the hand-drawn frames of the period. */
 const twelfth = (n: number): number => Math.floor(n * 3) / 3;
 
@@ -93,15 +102,17 @@ export class Picture {
       hero: new Troop(1, 'hero', false),
       citizens: CROWD.map((role) => new Troop(Math.ceil(game.citizens.length / CROWD.length), role, false)),
       rivals: new Troop(RIVALS, 'pawn', true),
+      guide: new Troop(1, 'pawn', false),
+      flag: guideFlag(),
       guests: [false, true].map((black) => new Troop(GUESTS, 'hero', black)),
-      stable: new Stable(game.rides.length + GUESTS),
+      stable: new Stable(game.rides.length + GUESTS + 1),
       traffic: new Traffic(),
       treasure: new Treasure(),
       scenery: new Scenery(game.city.chimneys),
     };
     this.parts = parts;
-    const moving = [parts.hero, ...parts.citizens, ...parts.guests, parts.rivals, parts.stable, parts.traffic, parts.treasure, parts.scenery];
-    const scene = new Scene().add(this.dome, this.sun, chosen, parts.marker);
+    const moving = [parts.hero, ...parts.citizens, ...parts.guests, parts.rivals, parts.guide, parts.stable, parts.traffic, parts.treasure, parts.scenery];
+    const scene = new Scene().add(this.dome, this.sun, chosen, parts.marker, parts.flag);
     scene.add(...[game.city, game.match, ...moving].map(({ node }) => node));
     this.ink = new InkPass(this.renderer, scene, this.camera, this.lamps);
     // Lets a test read positions and find screen points; not in the production build.
@@ -200,6 +211,18 @@ export class Picture {
     }
   }
 
+  /** Puts the guide of the tour in the place ahead of the player. */
+  private drawGuide(): void {
+    const { game: { tour: { guide, on } }, parts } = this;
+    parts.guide.clear();
+    parts.flag.visible = on;
+    if (!on) return;
+    const seat = parts.stable.put('horse', guide.at, guide);
+    parts.guide.seat(seat, { stride: 0, swing: 0, burst: 0, seat: 'horse' });
+    parts.flag.matrix.copy(seat);
+    parts.flag.matrixWorldNeedsUpdate = true;
+  }
+
   /** Puts the frame at the goal of a walk, where it blinks, or at the landing place of a jump. */
   private markGoal(time: number): void {
     const { game: { goal }, parts: { chosen } } = this;
@@ -260,6 +283,7 @@ export class Picture {
     else parts.hero.put(game.hero, game.heading, pose);
 
     this.drawGuests(frame, sees);
+    this.drawGuide();
 
     for (const troop of parts.citizens) troop.clear();
     game.citizens.forEach((w, i) => {

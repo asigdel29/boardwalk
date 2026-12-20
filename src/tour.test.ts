@@ -1,0 +1,121 @@
+// Tests of the guided tour: the guide finds each sign, stays on the streets, waits for the player, and each sign has a text.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { LOTS, STATIONS, apart, centre, isStreet, toTile } from './city.ts';
+import type { Point } from './city.ts';
+import { Ride } from './ride.ts';
+import { STOPS, Tour, road, runsEast, signFoot, signOn } from './tour.ts';
+import type { Stop } from './tour.ts';
+
+const TICK = 1 / 60;
+const free = (): boolean => false;
+
+/** A tour at its start, and the horse of the player. */
+function start(): { tour: Tour; ride: Ride } {
+  const tour = new Tour();
+  const ride = new Ride({ ...STATIONS[0], kind: 'horse' });
+  tour.lead(ride);
+  return { tour, ride };
+}
+
+/** Lets the tour go on until a condition is true. */
+function until(tour: Tour, ride: Ride, done: () => boolean): void {
+  for (let i = 0; !done(); i++) {
+    assert.ok(i < 240 / TICK, `the tour stops on the way to ${tour.stop.id}`);
+    ride.step(tour.step(ride, TICK, false), TICK, free);
+  }
+}
+
+test('each place in the city has a way to the first sign, and each sign to the next', () => {
+  const check = (from: Point, stop: Stop): void => {
+    const way = road(from, stop);
+    assert.deepEqual(way.at(-1), [stop.x, stop.y]);
+    way.reduce((a, b) => {
+      assert.equal(Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]), 1, `a gap in the way at ${b}`);
+      return b;
+    });
+  };
+  for (const { x, y } of LOTS) check(centre(x, y), STOPS[0]);
+  STOPS.forEach((stop, i) => check(signFoot(stop), STOPS[(i + 1) % STOPS.length]));
+});
+
+test('a player on a street without a way out starts on one that has a way', () => {
+  const tour = new Tour();
+  const ride = new Ride({ kind: 'horse', ...centre(6, 3), heading: 0 });
+  tour.lead(ride);
+  assert.notEqual(toTile(ride.at.z), 3);
+  until(tour, ride, () => tour.here);
+});
+
+test('the tour shows all signs from near, and both riders stay on the streets', () => {
+  const { tour, ride } = start();
+  const seen: string[] = [];
+  let ended = 0;
+  tour.onEnd = () => ended++;
+  until(tour, ride, () => {
+    for (const { at } of [ride, tour.guide]) assert.ok(isStreet(toTile(at.x), toTile(at.z)), `off the street before ${tour.stop.id}`);
+    if (tour.here && seen.at(-1) !== tour.stop.id) {
+      seen.push(tour.stop.id);
+      const foot = signFoot(tour.stop);
+      const look = Math.atan2(foot.x - ride.at.x, foot.z - ride.at.z) - ride.heading;
+      assert.ok(Math.cos(look) > 0.9, `the player looks away from ${tour.stop.id}`);
+      assert.ok(apart(foot, ride.at) > 6 && apart(foot, ride.at) < 14, `the player is too far from ${tour.stop.id}`);
+      tour.next(ride);
+    }
+    return ended > 0;
+  });
+  assert.deepEqual(seen, STOPS.map(({ id }) => id));
+  assert.equal(tour.on, false);
+  assert.equal(tour.number, 0);
+});
+
+test('the tour waits while the player reads, and goes on by itself after that', () => {
+  const { tour, ride } = start();
+  until(tour, ride, () => tour.here);
+  for (let i = 0; i < 60 / TICK; i++) ride.step(tour.step(ride, TICK, true), TICK, free);
+  assert.equal(tour.number, 0);
+  until(tour, ride, () => tour.number === 1);
+  assert.equal(tour.here, false);
+});
+
+test('after a break at a sign, the tour goes on with the next one; after a break on the way, with the same one', () => {
+  const { tour, ride } = start();
+  tour.pause();
+  assert.equal(tour.number, 0);
+  Object.assign(ride.at, { x: 5, z: 5 });
+  tour.lead(ride);
+  assert.ok(isStreet(toTile(ride.at.x), toTile(ride.at.z)), 'a ride beside the street starts on it');
+  until(tour, ride, () => tour.here);
+  tour.pause();
+  assert.equal(tour.number, 1);
+});
+
+test('a ride that cannot move starts again from the middle of the street', () => {
+  const { tour, ride } = start();
+  const { x, z } = ride.at;
+  for (let i = 0; i < 4 / TICK; i++) {
+    tour.step(ride, TICK, false);
+    ride.speed = 0;
+  }
+  assert.ok(apart(ride.at, centre(toTile(x), toTile(z))) < 0.1);
+});
+
+test('a tap meets the board of a sign, and not the street under it, the house before it or the sign behind it', () => {
+  for (const stop of STOPS) {
+    const foot = signFoot(stop);
+    const back = runsEast(stop) ? { x: 20, z: 0 } : { x: 0, z: 20 };
+    const from = { x: foot.x + back.x, y: 3, z: foot.z + back.z };
+    const aim = (height: number): { x: number; y: number; z: number } => ({ x: -back.x / 20, y: (height - 3) / 20, z: -back.z / 20 });
+    assert.equal(signOn(from, aim(5.6), 4000), stop.id);
+    assert.equal(signOn(from, aim(1.4), 22), null);
+    assert.equal(signOn(from, aim(5.6), 15), null);
+  }
+});
+
+test('each sign has a section on the page about the maker, with a title, a text and letters of the typeface', () => {
+  const page = readFileSync(new URL('../about.html', import.meta.url), 'utf8');
+  assert.deepEqual([...page.matchAll(/<section id="([^"]+)"/g)].map(([, id]) => id), STOPS.map(({ id }) => id));
+  for (const [, section] of page.matchAll(/<section id="[^"]+">(.*?)<\/section>/gs)) assert.match(section, /^\s*<h([12])>[^<]+<\/h\1>\s*<p>[^<]+<\/p>/);
+  assert.match(page, /^[\n -~]+$/);
+});

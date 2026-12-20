@@ -3,7 +3,9 @@
 [![check](https://github.com/asigdel29/untitled-game/actions/workflows/check.yml/badge.svg)](https://github.com/asigdel29/untitled-game/actions/workflows/check.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-This project is a 3D city on a chessboard that you can explore in a browser. The picture uses only black and white pixels, in the style of the desktop games of 1988. Tear the paper to go in.
+This project is a 3D city on a chessboard that you can explore in a browser. The picture uses only black and white pixels, in the style of the desktop games of 1988. It is also the portfolio of [Anu Sigdel](https://untitled-game-seven.vercel.app/about). Tear the paper to go in.
+
+![The guide shows a sign over the street.](docs/share.png)
 
 ## Contents
 
@@ -34,6 +36,8 @@ Other players are in the same city. Nobody needs an account. The game also works
 
 ## Features
 
+- Follow the guide. Your horse goes behind the guide by itself, and stops at ten signs about the work of Anu. Steer at any time to take the reins back.
+- Select a sign to read its text. The page `/about` has the same texts without the game.
 - Walk, run, and ride a horse or a dirt bike over the ramps.
 - Take the eight black pawns that walk on the streets.
 - Walk to the chess square and play white. The pieces walk and fight for their squares.
@@ -88,6 +92,8 @@ flowchart LR
 | --- | --- | --- |
 | Paper | `src/main.ts`, `src/paper.ts` | Shows the first page at once, and loads the game behind it. |
 | Game | `src/game.ts`, `src/ride.ts` | Moves the player, the rides and the camera. |
+| Tour | `src/tour.ts`, `src/gantry.ts` | Leads the player from sign to sign, and makes the signs. |
+| Texts of the signs | `about.html`, `src/SignPage.tsx` | One page about the maker. A sign shows one section of it. |
 | City threads | `src/builder.worker.ts` | Make the shapes of the city, away from the page. |
 | Chess thread | `src/opponent.worker.ts` | Finds the moves of the black pieces. |
 | Controls | `src/keys.ts`, `src/pad.ts`, `src/focus.ts` | Change keys and buttons to orders, also in the dialogs. |
@@ -137,9 +143,10 @@ flowchart LR
 | Shift | Stick at its end | Left stick at its end, or a press on it | Run, or gallop |
 | W, S | Stick | Right and left trigger | Gas and brake on a ride |
 | Space | Round button | A | Swing the sword, or jump on a ride |
-| E | Button | X | Ride, get off, or play chess |
+| E | Button | X | Ride, get off, play chess, or read a sign |
+| T | Button | Right bumper | Start or stop the guided tour |
 | Drag, wheel | Drag | Right stick | Look around, zoom |
-| Click | Tap | | Go there, attack a pawn, or ride |
+| Click | Tap | | Go there, attack a pawn, ride, or read a sign |
 | I, P | Menu "View" | Y | Isometric view, large pixels |
 | F | Menu "View" | Left bumper | Photo mode |
 | C | Menu "View" | Back | Map |
@@ -152,7 +159,7 @@ In the photo mode, the movement keys or the left stick move the camera. E or the
 
 To change a key, open "Options" and then "Keys...". If a different action has the new key, the two actions exchange their keys.
 
-Add `?at=x,y,angle` to the address to start at a different place. The units are tiles and degrees.
+Add `?at=x,y,angle` to the address to start at a different place. The units are tiles and degrees. The tour then does not start by itself.
 
 ## Configuration
 
@@ -172,7 +179,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 
 | Command | Content |
 | --- | --- |
-| `npm test` | Map, sky, keys, controller, lost pieces, music, places of sounds, languages, switches, time on tiles, rides, chess, paper, network, relay and site functions. |
+| `npm test` | Map, sky, keys, controller, lost pieces, music, places of sounds, languages, switches, time on tiles, rides, tour, chess, paper, network, relay and site functions. |
 | `npm run build` | Types of all files, and the production files. |
 | `sh scripts/gate.sh` | All tests, the size limit, the code quality numbers and the factory declaration. |
 | `sh scripts/gate.sh origin/main` | The same, and the comparison with the base. CI does the same for each pull request. |
@@ -200,7 +207,7 @@ untitled-game/
 - After a yes, PostHog also gets the seconds that the player spent on each tile, and the places of clicks on the page.
 - After a no, the cookie has only the word `no`.
 - The relay knows a page by a random number, which the page forgets when it closes. The relay uses the address of a visitor only to count the guests from one address, and keeps it only during the connection.
-- The browser keeps the choices about sound, music and language, the changed keys and the lost pieces that the player has found. The site does not send them.
+- The browser keeps the choices about sound, music and language, the changed keys the lost pieces that the player has found, and that the player knows the tour. The site does not send them.
 - A browser with Global Privacy Control gives a no at each visit, without a question.
 - The error log has no data about the visitor, so it also works without a yes. The server of the site sends a copy to PostHog if `VITE_POSTHOG_KEY` is there.
 

@@ -38,7 +38,7 @@ function move(stops: HTMLElement[], at: number, [step, sideways]: [number, boole
 export function guide(button: number): boolean {
   const front = WINDOWS.map((name) => document.querySelector(name)).find(Boolean);
   if (!front) return false;
-  const stops = [...front.querySelectorAll<HTMLElement>('button, input, select, summary')].filter((stop) => stop.checkVisibility());
+  const stops = [...front.querySelectorAll<HTMLElement>('a[href], button, input, select, summary')].filter((stop) => stop.checkVisibility());
   const at = stops.findIndex((stop) => stop === document.activeElement);
   if (button in STEPS) {
     move(stops, at, STEPS[button]);

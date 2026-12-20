@@ -24,7 +24,10 @@ import { hand, postcard } from './postcard';
 import { report } from './report';
 import { view } from './shade';
 import { drawSigns } from './signs';
+import { SignPage, firstWords } from './SignPage';
 import { SkyChoice } from './SkyChoice';
+import { STOPS, signText } from './tour';
+import type { SignId } from './tour';
 import { answer, asks, lastAnswer, noted } from './visitor';
 import type { Answer } from './visitor';
 import { LANGUAGES, choose, first, say } from './words';
@@ -34,10 +37,10 @@ import type { Language } from './words';
 const CHUNKY = 450;
 
 /** Dialog that is open. */
-type Open = Page | 'keys' | 'map' | null;
+type Open = Page | SignId | 'keys' | 'map' | null;
 
 /** Names of the things in reach, as the button shows them. */
-const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess' } as const;
+const USE = { horse: 'Ride horse', bike: 'Ride bike', chess: 'Play chess', sign: 'Read' } as const;
 
 // The threads of the city start at once. The game waits for the typeface of the signs and for the switches.
 const city = new City(centre(START.x, START.y));
@@ -106,6 +109,8 @@ function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: 
       </Dialog>
     );
   }
+  const sign = STOPS.find(({ id }) => id === open);
+  if (sign) return <SignPage id={sign.id} onDone={close} />;
   if (hud.captured < RIVALS) return null;
   return (
     <Dialog title={say('Board cleared')} done={say('Play again')} onDone={() => game.restart()}>
@@ -114,8 +119,29 @@ function Pages({ open, hud, options, onOpen }: { open: Open; hud: Hud; options: 
   );
 }
 
-/** Controls over the picture: the stick, the two buttons, and the line about the game of chess. */
-function Controls({ hud: { chess, near, riding, useKey } }: { hud: Hud }) {
+/** What the guide says, and the orders for the guide. Without the text, the name of the sign stays. */
+function Guide({ tour: { id, here }, useKey }: { tour: NonNullable<Hud['tour']>; useKey: string }) {
+  const [words, setWords] = useState('');
+  useEffect(() => {
+    setWords('');
+    firstWords(id).then(setWords).catch(report);
+  }, [id]);
+  return (
+    <section className="status guide" aria-label={say('Guided tour')}>
+      <p role="status">{here ? words || signText(id) : say('Next sign: {0}', signText(id))}</p>
+      {here && <button type="button" onClick={() => game.use()}>{say('Read')} <kbd>{useKey}</kbd></button>}
+      <button type="button" onClick={() => game.skip()}>{say('Next')}</button>
+      <button type="button" onClick={() => game.toggleTour()}>{say('Stop')}</button>
+    </section>
+  );
+}
+
+/** Calls the guide. */
+const TourButton = () => on('tour') && <button type="button" onClick={() => game.toggleTour()}>{say('Guided tour')} <kbd>{game.keys.name('tour')}</kbd></button>;
+
+/** Controls over the picture: the stick, the buttons, and the line about the game of chess; or the guide. */
+function Controls({ hud: { chess, near, riding, useKey, tour } }: { hud: Hud }) {
+  if (tour) return <Guide tour={tour} useKey={useKey} />;
   const onFoot = near && say(USE[near]);
   const use = chess !== null ? say('Leave board') : riding ? say('Get off') : onFoot;
   return (
@@ -127,6 +153,7 @@ function Controls({ hud: { chess, near, riding, useKey } }: { hud: Hud }) {
         </p>
       )}
       <div className="pad">
+        {chess === null && <TourButton />}
         {use && <button type="button" onClick={() => game.use()}>{use} <kbd>{useKey}</kbd></button>}
         {chess === null && <button type="button" className="touch" onPointerDown={() => game.strikeOrHop()}>{say(riding ? 'Jump' : 'Sword')}</button>}
       </div>
@@ -225,6 +252,7 @@ function App({ paper }: { paper: Paper }) {
       setShut(false);
       game.open = true;
       game.feel.sound.wake();
+      game.welcome();
       // A yes from the last visit still counts; the server makes the cookie new.
       if (asks && lastAnswer() === 'yes') answer('yes', game.heat).catch(report);
     });
@@ -251,6 +279,7 @@ function App({ paper }: { paper: Paper }) {
   game.onOrder = (order) => {
     if (allowed(order, hud.photo)) orders[order]?.();
   };
+  game.onRead = setOpen;
   const commands = [
     { name: say('Isometric view'), key: game.keys.name('iso'), on: iso, run: orders.iso! },
     { name: say('Big pixels'), key: game.keys.name('pixels'), on: !fine, run: orders.pixels! },

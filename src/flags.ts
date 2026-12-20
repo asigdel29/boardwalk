@@ -1,7 +1,7 @@
 // Switches that the owner of the site can turn off without a new release. Everything is on until the server says something else.
 
 /** Parts of the game that have a switch. */
-export const FLAGS = ['weather', 'music', 'space', 'pieces', 'photo', 'pad', 'players', 'heat'] as const;
+export const FLAGS = ['weather', 'music', 'space', 'pieces', 'photo', 'pad', 'players', 'heat', 'tour'] as const;
 
 export type Flag = (typeof FLAGS)[number];
 

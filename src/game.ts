@@ -18,7 +18,11 @@ import { PAD } from './pad';
 import { Photo } from './photo';
 import { PIECES, Pieces } from './pieces';
 import { Ride } from './ride';
+import type { Reins } from './ride';
 import { Sky } from './sky';
+import { recall, remember } from './store';
+import { STOPS, Tour, signFoot, signOn } from './tour';
+import type { SignId } from './tour';
 import { say } from './words';
 
 /** Number of black pawns to capture. */
@@ -43,9 +47,15 @@ export type Order = Action | 'options' | 'shot';
 
 /** Orders of the buttons of a controller. */
 const BUTTONS: Partial<Record<number, Order>> = {
-  [PAD.south]: 'strike', [PAD.west]: 'use', [PAD.north]: 'iso', [PAD.start]: 'options', [PAD.back]: 'map', [PAD.leftBumper]: 'photo',
+  [PAD.south]: 'strike', [PAD.west]: 'use', [PAD.north]: 'iso', [PAD.start]: 'options', [PAD.back]: 'map', [PAD.leftBumper]: 'photo', [PAD.rightBumper]: 'tour',
   [PAD.up]: 'forward', [PAD.down]: 'back', [PAD.left]: 'left', [PAD.right]: 'right',
 };
+
+/** Metres at which a player on foot can read a sign of the tour. */
+const SIGHT = 12;
+
+/** Metres at which the player gets on a horse for the tour. A horse that is farther away comes to the player. */
+const CALL = 10;
 
 /** Speed of the camera at the end of the right stick, in radians for each second: to the side, and up. */
 const LOOK = [2.8, 1.5];
@@ -91,8 +101,8 @@ type Rival = { walker: StreetWalker; burst: number };
 /** What the page shows around the picture. */
 export type Hud = {
   captured: number;
-  /** Thing in reach: a ride or the chessboard. */
-  near: Mount | 'chess' | null;
+  /** Thing in reach: a ride, the chessboard or a sign of the tour. */
+  near: Mount | 'chess' | 'sign' | null;
   riding: Mount | null;
   /** Distance of the nearest black pawn, and its direction in sixteenths of a turn to the right. */
   hint: string;
@@ -112,6 +122,8 @@ export type Hud = {
   clock: string;
   /** True in the photo mode. */
   photo: boolean;
+  /** Next sign of the guided tour, and true if the player stands before it; null without a guide. */
+  tour: { id: SignId; here: boolean } | null;
 };
 
 /** True for a key that is not for the game: a dialog keeps its keys, a slider too, and a button keeps those that press it. */
@@ -152,6 +164,11 @@ export class Game {
   private hand: Hand = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   /** Hears the orders about the window, which the page does. */
   onOrder: (order: Order) => void = () => {};
+  /** Hears the name of a sign that the player wants to read. */
+  onRead: (id: SignId) => void = () => {};
+  /** The guided tour, and true after the player has let the reins go since its start. Only then a new order to steer ends the tour. */
+  readonly tour = new Tour();
+  private loose = false;
   /** Touch stick: right and forward, from -1 to 1. */
   readonly stick = { x: 0, y: 0 };
   /** Orders that wait for the next frame, or for the end of the blow that is under way. */
@@ -196,6 +213,7 @@ export class Game {
     this.heading = this.yaw;
     this.match.onHit = (at) => this.feel.hit(at);
     this.sky.onFlash = (distance) => this.feel.space.thunder(distance);
+    this.tour.onEnd = () => this.tell(say('That was the tour. The city is yours'));
     this.restart();
   }
 
@@ -246,6 +264,38 @@ export class Game {
     this.feel.find(last);
   }
 
+  /** Lets the guide meet a player who is here for the first time. The guide waits for an order if the player wants less motion or starts at a chosen place. */
+  welcome(): void {
+    if (recall('toured', false) || CALM.matches || location.search.includes('at=')) return;
+    remember('toured', true);
+    this.toggleTour();
+  }
+
+  /** Starts the tour or goes on with it, on a horse or on the ride of the player. During the tour, it gives the reins back. */
+  toggleTour(): void {
+    const { tour } = this;
+    if (tour.on) {
+      tour.pause();
+      this.tell(say('The reins are yours'));
+      return;
+    }
+    if (!on('tour') || this.photo) return;
+    this.playing = false;
+    if (!this.ride) {
+      const far = (ride: Ride): number => apart(ride.at, this.hero);
+      const horse = this.rides.filter(({ kind }) => kind === 'horse').reduce((a, b) => (far(b) < far(a) ? b : a));
+      if (far(horse) > CALL) Object.assign(horse.at, { x: this.hero.x, y: this.hero.y, z: this.hero.z });
+      this.mount(horse);
+    }
+    tour.lead(this.ride!);
+    this.loose = false;
+  }
+
+  /** Goes on to the next sign before the guide does. */
+  skip(): void {
+    if (this.tour.on && this.ride) this.tour.next(this.ride);
+  }
+
   /** Shows a line of news for a short time. */
   tell(text: string): void {
     this.news = { text, left: NEWS };
@@ -275,6 +325,7 @@ export class Game {
 
   /** Forgets the lessons that the player knows, and the one that has been there too long. */
   private teach(dt: number): void {
+    if (this.tour.on) return;
     const before = this.lesson();
     this.patience += dt;
     this.lessons = this.lessons.filter((lesson) => !lesson.learned(this) && !(lesson === before && this.patience > PATIENCE));
@@ -283,7 +334,7 @@ export class Game {
 
   /** First lesson that helps now. */
   private lesson(): (typeof LESSONS)[number] | undefined {
-    return this.playing ? undefined : this.lessons.find((lesson) => lesson.now(this));
+    return this.playing || this.tour.on ? undefined : this.lessons.find((lesson) => lesson.now(this));
   }
 
   /** Place that the player goes to: the landing place of a jump, or the end of a walk. */
@@ -309,6 +360,7 @@ export class Game {
 
   /** State of the page texts. */
   hud(): Hud {
+    const { tour } = this;
     const lesson = this.lesson();
     const near = this.near();
     return {
@@ -317,6 +369,7 @@ export class Game {
       lesson: this.news.left > 0 ? this.news.text : (!this.photo && lesson?.text(this)[this.hand]) || '', hand: this.hand, useKey: this.hand === 'pad' ? this.feel.pad.name(PAD.west) : this.keys.name('use'),
       ready: this.city.ready, players: this.link.live ? this.link.guests.seen.length + 1 : 0,
       chess: this.playing ? this.match.status : null, clock: clockText(this.sky.hour), photo: this.photo !== null,
+      tour: tour.on ? { id: tour.stop.id, here: tour.here } : null,
     };
   }
 
@@ -330,7 +383,7 @@ export class Game {
     };
   }
 
-  /** Mounts, dismounts, or starts and leaves the game of chess, as the place allows. */
+  /** Reads a sign, mounts, dismounts, or starts and leaves the game of chess, as the place allows. */
   use(): void {
     // In the photo mode, this key lifts the camera.
     if (this.photo) return;
@@ -338,13 +391,11 @@ export class Game {
       this.playing = false;
       return;
     }
-    if (this.ride) {
-      this.leaveRide();
-      return;
-    }
     const near = this.near();
     if (near === 'chess') this.sitDown();
+    else if (near === 'sign') this.onRead(this.sign()!);
     else if (near) this.mount(near);
+    else if (this.ride) this.leaveRide();
   }
 
   /** Swings the sword on foot, jumps on a ride, or chooses a square on the chessboard. */
@@ -363,6 +414,7 @@ export class Game {
       if (this.playing && !this.photo) this.match.steer(...way);
     } else if (order === 'strike') this.strikeOrHop();
     else if (order === 'use') this.use();
+    else if (order === 'tour') this.toggleTour();
     else if (order !== 'run') this.onOrder(order);
   }
 
@@ -529,7 +581,9 @@ export class Game {
     const caster = new Raycaster();
     caster.setFromCamera(point, camera);
     const { ray } = caster;
+    const sign = signOn(ray.origin, ray.direction, this.city.castRay(ray.origin, ray.direction, 4000));
     if (this.playing) this.match.tap(ray.origin, ray.direction);
+    else if (sign) this.onRead(sign);
     else if (!this.ride) this.tap(ray.origin, ray.direction, camera.fov);
   }
 
@@ -554,14 +608,23 @@ export class Game {
     return this.held.has('run') || pad.holds(PAD.leftStick) || [this.stick, pad.move].some(({ x, y }) => Math.hypot(x, y) > 0.95);
   }
 
-  /** Thing that the player can use from here: the nearest ride in reach, or else the chessboard. */
-  private near(): Ride | 'chess' | null {
-    if (this.ride || this.playing) return null;
+  /** Sign that the player can read from here: the one that the guide shows, or one in front of a player on foot. */
+  private sign(): SignId | null {
+    const { tour, hero } = this;
+    if (this.ride) return tour.on && tour.here ? tour.stop.id : null;
+    return STOPS.find((stop) => apart(signFoot(stop), hero) < SIGHT)?.id ?? null;
+  }
+
+  /** Thing that the player can use from here: the nearest ride in reach, or else the chessboard or a sign. */
+  private near(): Ride | 'chess' | 'sign' | null {
+    if (this.playing) return null;
+    const sign = this.sign() && 'sign';
+    if (this.ride) return sign;
     const far = (ride: Ride): number => apart(ride.at, this.hero);
     const ride = this.rides.reduce((a, b) => (far(b) < far(a) ? b : a));
     if (far(ride) < ARM) return ride;
     const reach = BOARD.square * 4 + ARM;
-    return Math.abs(this.hero.x - BOARD.x) < reach && Math.abs(this.hero.z - BOARD.z) < reach ? 'chess' : null;
+    return Math.abs(this.hero.x - BOARD.x) < reach && Math.abs(this.hero.z - BOARD.z) < reach ? 'chess' : sign;
   }
 
   /** Takes a place behind the white pieces. */
@@ -589,6 +652,7 @@ export class Game {
   private leaveRide(): void {
     const ride = this.ride!;
     if (ride.air) return;
+    this.tour.pause();
     this.feel.sound.engine(null);
     ride.speed = 0;
     ride.lean = 0;
@@ -600,14 +664,21 @@ export class Game {
     this.collide(this.hero, 0.55, true);
   }
 
-  /** Advances the ride under the hero. */
-  private drive(ride: Ride, dt: number): void {
+  /** Orders for the ride: those of the guide, until the player takes the reins. */
+  private reins(ride: Ride, dt: number): Reins {
     const [steer, forward] = this.wish();
     const gas = Math.max(-1, Math.min(1, forward + this.feel.pad.gas));
     // The end of a stick makes a horse gallop, but it lifts no wheel of a bike.
     const boost = this.held.has('run') || this.feel.pad.holds(PAD.leftStick) || (ride.kind === 'horse' && forwardMost(this.stick, this.feel.pad.move));
+    if (!gas && !steer) this.loose = true;
+    else if (this.tour.on && this.loose) this.toggleTour();
+    return this.tour.on ? { ...this.tour.step(ride, dt, covered()), hop: this.hop } : { gas, steer, hop: this.hop, boost };
+  }
+
+  /** Advances the ride under the hero. */
+  private drive(ride: Ride, dt: number): void {
     const hoofs = Math.floor(ride.travelled / 1.3);
-    ride.step({ gas, steer, hop: this.hop, boost }, dt, (p) => this.collide(p, 0.8, ride.air === 0));
+    ride.step(this.reins(ride, dt), dt, (p) => this.collide(p, 0.8, ride.air === 0));
     if (ride.leapt) this.feel.hop();
     if (ride.impact > 2) this.feel.land(ride.impact);
     if (ride.kind === 'bike') this.feel.sound.engine(Math.abs(ride.speed));

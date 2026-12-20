@@ -31,7 +31,6 @@ button:focus-visible, [data-hand='pad'] :focus { outline: 2px dashed #000; outli
   border-bottom: 2px solid #000;
   white-space: nowrap;
 }
-.menu strong { font-weight: normal; padding: 5px 14px 0 4px; }
 .menu button { padding: 0 12px; }
 .menu button:hover, .menu button[aria-pressed='true'] { background: #000; color: #fff; }
 .menu button:focus-visible { outline-offset: -5px; }
@@ -82,6 +81,12 @@ button:focus-visible, [data-hand='pad'] :focus { outline: 2px dashed #000; outli
 .photo { inset: auto 12px 12px auto; width: min(340px, calc(100vw - 24px)); padding: 16px 12px 10px; }
 .photo > div { display: flex; align-items: center; justify-content: space-between; }
 .alert.photo .plain { margin-bottom: 6px; }
+/* The text of a sign. A long text scrolls, and the button stays. */
+.sign { width: min(620px, calc(100vw - 16px)); }
+.sign > div { max-height: calc(100dvh - 290px); overflow-y: auto; user-select: text; -webkit-user-select: text; }
+.sign ul { margin: 0 8px 14px; padding-left: 24px; list-style: square; }
+.sign li { margin-bottom: 8px; line-height: 1.15; }
+.sign p a { margin-right: 14px; }
 /* At the side, so that the player sees the city change. */
 .options { width: min(400px, calc(100vw - 16px)); max-height: calc(100dvh - 48px); margin: 8px 8px auto auto; overflow-y: auto; }
 .alert .tick { justify-content: start; }
@@ -126,7 +131,7 @@ p.question { width: fit-content; max-width: calc(100vw - 24px); margin: 0; text-
 .question button { float: right; margin-left: 10px; }
 
 /* Round rectangles of the period for the controls over the picture. */
-.pad button, .status button, .paper button, .question button {
+.pad button, .status button, .paper button, .paper a, .question button {
   min-height: 44px;
   padding: 0 16px;
   background: #fff;
@@ -149,13 +154,19 @@ kbd { font: inherit; padding-left: 8px; }
 .paper { position: fixed; inset: 0; z-index: 2; touch-action: none; }
 .paper canvas { width: 100%; height: 100%; cursor: grab; }
 .paper canvas:active { cursor: grabbing; }
-.paper button {
+.paper p {
   position: absolute;
-  left: 50%;
-  bottom: max(44px, env(safe-area-inset-bottom));
-  translate: -50% 0;
-  min-width: 92px;
+  inset: auto 0 max(44px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  pointer-events: none;
 }
+.paper :is(button, a) { min-width: 92px; pointer-events: auto; }
+.paper a { display: grid; place-items: center; text-decoration: none; }
+a { color: inherit; text-underline-offset: 3px; }
+a:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
 
 .status {
   position: fixed;
@@ -170,6 +181,10 @@ kbd { font: inherit; padding-left: 8px; }
   border: 2px solid #000;
   white-space: nowrap;
 }
+
+/* What the guide says, in the middle above the lower edge. */
+.guide { left: 50%; translate: -50% 0; width: min(760px, calc(100vw - 24px)); padding: 12px 12px 12px 18px; gap: 10px; white-space: normal; }
+.guide p { flex: 1; margin: 0; line-height: 1.1; }
 
 .stick {
   position: fixed;
@@ -199,12 +214,14 @@ kbd { font: inherit; padding-left: 8px; }
 
 @media (max-width: 520px) {
   /* In a language with long words, the distance and the arrow stay, and the start of the text goes. */
-  .menu .hint { display: flex; justify-content: flex-end; min-width: 0; overflow: hidden; font-size: 18px; padding: 8px 8px 0 0; }
+  .menu .hint { display: flex; justify-content: flex-end; min-width: 0; overflow: hidden; font-size: 16px; padding: 9px 6px 0 0; }
   .menu .hint i { flex: none; }
   .menu { padding: 0 4px; }
   /* A phone has no room for the title, the clock and the number of players. */
-  .menu strong, .menu .clock, .menu .players { display: none; }
-  .menu button { padding: 0 6px; }
+  .menu button span, .menu .clock, .menu .players { display: none; }
+  .menu button { padding: 0 5px; }
+  .guide { flex-wrap: wrap; justify-content: flex-end; }
+  .guide p { flex: 1 0 100%; }
   /* The stick needs the lower edge. */
   .photo { inset: 12px 12px auto auto; }
   .alert dl { display: none; }

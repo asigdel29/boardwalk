@@ -8,6 +8,7 @@ import type { Game } from './game';
 import { PIECES, squareOf } from './pieces';
 import { PLAN, drawMark, drawPlan } from './plan';
 import type { Mark } from './plan';
+import { STOPS, signFoot } from './tour';
 import { say } from './words';
 
 /** Milliseconds between two drawings of the marks. */
@@ -16,6 +17,7 @@ const BEAT = 200;
 /** Everything that has a mark, the player last. */
 function marks(game: Game): Mark[] {
   return [
+    ...STOPS.map((stop): Mark => ({ kind: 'sign', at: signFoot(stop) })),
     ...(on('pieces') ? PIECES : []).map((at, i): Mark => ({ kind: game.pieces.found.has(i) ? 'found' : 'lost', at })),
     ...game.rides.map(({ at }): Mark => ({ kind: 'ride', at })),
     ...game.rivals.filter(({ burst }) => !burst).map(({ walker }): Mark => ({ kind: 'pawn', at: walker.at })),

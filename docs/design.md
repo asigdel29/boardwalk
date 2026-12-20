@@ -5,6 +5,7 @@ This document gives the goals, the decisions and the limits. `picture.md`, `soun
 ## Goals
 
 - Keep the look: black and white pixels, dense detail, chess theme.
+- Show who made the city in the first minute, also to a reader who does not play.
 - Keep the download below 20 MB. The present size is about 0.4 MB.
 - Draw the city with 40 players at 60 pictures a second or more, also on a 4K screen.
 - Work with a mouse and keys, with fingers on a phone, and with a controller.
@@ -32,12 +33,21 @@ This document gives the goals, the decisions and the limits. `picture.md`, `soun
 - **The photo mode stops the world, not the network.** The other players continue to move. A picture file has whole dots, because the page makes each picture pixel larger in whole steps.
 - **The map is a drawing of the plan.** It comes from the same text that makes the city, so the two always agree.
 
+### Tour
+
+- **The tour starts by itself one time.** A new player sees the name of the maker after about four seconds. The tour does not start by itself if the system asks for less motion.
+- **The player can always take the reins.** Each order to steer ends the tour. The tour later goes on with the next sign.
+- **The guide knows the streets.** The way to a sign never goes against a ramp, because the high end of a ramp is a wall. A player on a street without a way out starts on the nearest street that has one.
+- **The texts have one source.** The signs show the sections of `about.html`. The page also works without JavaScript, for search engines and for readers without much time.
+- **The signs are in English.** The buttons of the guide have the language of the player.
+
 ### System
 
 - **A switch turns a part off without a release.** Each large part has one, and everything is on without an answer from the server. The page asks one time, behind the paper.
 - **The heat stays small.** The page counts seconds on tiles of 8 m, not a path. The map shows only the players that this page has seen.
 - **The game goes on without its parts.** It works without a relay, without PostHog and without the chess thread. If the graphics processor stops, the page shows a message.
 - **All code comes from the site.** The security policy allows no other source of scripts. The recorder of PostHog is thus part of the build, in a file that loads only after a yes.
+- **The build leaves out the code for headsets.** The library has this code for each page, and the game cannot use it. `src/noHeadset.ts` takes its place and saves 6 kB.
 - **A check is better than a rule in a text.** `scripts/gate.sh` runs all checks, and CI runs the same script.
 
 ## Limits
