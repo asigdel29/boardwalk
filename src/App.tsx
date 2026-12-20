@@ -92,7 +92,7 @@ async function shoot(framed: boolean): Promise<void> {
   game.feel.click();
   const place = say('Greetings from {0}', squareOf(game.hero));
   const { clock } = game.hud();
-  await hand(postcard(picture.snap(), framed ? [place, clock] : null), `untitled-${squareOf(game.hero)}-${clock.replace(':', '-')}.png`);
+  await hand(postcard(picture.snap(), framed ? [place, clock] : null), `boardwalk-${squareOf(game.hero)}-${clock.replace(':', '-')}.png`);
 }
 
 /** Dialog over the city: the map, the options, the keys, the help or the end of the hunt. */

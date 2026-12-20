@@ -1,6 +1,6 @@
-# Untitled
+# Boardwalk
 
-[![check](https://github.com/asigdel29/untitled-game/actions/workflows/check.yml/badge.svg)](https://github.com/asigdel29/untitled-game/actions/workflows/check.yml)
+[![check](https://github.com/asigdel29/boardwalk/actions/workflows/check.yml/badge.svg)](https://github.com/asigdel29/boardwalk/actions/workflows/check.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 This project is a 3D city on a chessboard that you can explore in a browser. The picture uses only black and white pixels, in the style of the desktop games of 1988. It is also the portfolio of [Anu Sigdel](https://untitled-game-seven.vercel.app/about). Tear the paper to go in.
@@ -118,8 +118,8 @@ flowchart LR
 1. Clone the repository:
 
    ~~~bash
-   git clone https://github.com/asigdel29/untitled-game.git
-   cd untitled-game
+   git clone https://github.com/asigdel29/boardwalk.git
+   cd boardwalk
    ~~~
 
 2. Install the packages:
@@ -188,7 +188,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 ## Project structure
 
 ~~~text
-untitled-game/
+boardwalk/
   src/           The page: city, picture, game, chess, network, paper
   api/           Functions on Vercel: relay, cookie, error log, switches
   public/        Icon
@@ -233,7 +233,7 @@ Each document owns one mechanism. When a document and the code disagree, correct
 
 ## Security
 
-Do not open a public issue for a security problem. Send a private report through [GitHub security advisories](https://github.com/asigdel29/untitled-game/security/advisories/new). `SECURITY.md` gives the scope.
+Do not open a public issue for a security problem. Send a private report through [GitHub security advisories](https://github.com/asigdel29/boardwalk/security/advisories/new). `SECURITY.md` gives the scope.
 
 ## License
 

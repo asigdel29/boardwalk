@@ -3,7 +3,7 @@ import type { Text } from './text';
 
 const texts: Record<Text, string> = {
   'A CITY ON A CHESSBOARD': 'UNE VILLE SUR UN ÉCHIQUIER',
-  'Untitled, a city on a chessboard': 'Untitled, une ville sur un échiquier',
+  'Boardwalk, a city on a chessboard': 'Boardwalk, une ville sur un échiquier',
   'TEAR THE PAGE': 'DÉCHIREZ LA PAGE',
   'SETTING UP THE BOARD': 'MISE EN PLACE DU JEU',
   'Open': 'Ouvrir',

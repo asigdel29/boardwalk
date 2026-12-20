@@ -4,7 +4,7 @@
 /** Text that the page can show. */
 export type Text =
   | 'A CITY ON A CHESSBOARD'
-  | 'Untitled, a city on a chessboard'
+  | 'Boardwalk, a city on a chessboard'
   | 'TEAR THE PAGE'
   | 'SETTING UP THE BOARD'
   | 'Open'
