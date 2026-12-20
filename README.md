@@ -156,6 +156,8 @@ flowchart LR
 | M, N | Options | Start | Sound on or off, music on or off |
 | | Options | Start | Set the hour, the weather and the language |
 
+<img src="docs/phone.png" alt="The game on a phone: the stick is on the left, and the buttons are on the right" width="300">
+
 On the chessboard, the movement keys or the direction buttons move a frame from square to square. Space or A chooses the square under the frame.
 
 In the photo mode, the movement keys or the left stick move the camera. E or the right trigger moves it up. Shift or the left trigger moves it down. The wheel changes the lens. Space or A takes the picture. Escape or B ends the mode.
@@ -193,7 +195,7 @@ Vercel builds each pull request as a preview, and builds `main` as the public si
 boardwalk/
   src/           The page: city, picture, game, chess, network, paper
   api/           Functions on Vercel: relay, cookie, error log, switches
-  public/        Icon
+  public/        Icon, and the files for search engines
   docs/          Design documents, deploy procedures, correction ledger
   factory/       Declaration of the software factory, and its guides
   checks/        Checks that the gate runs
