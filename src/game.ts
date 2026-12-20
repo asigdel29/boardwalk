@@ -165,7 +165,8 @@ export class Game {
     this.news.left -= frame;
     const dt = eye.photo ? 0 : this.feel.pass(frame);
     if (eye.photo) {
-      const up = Number(hands.holds('use')) - Number(hands.holds('run')) + hands.pad.gas;
+      // The triggers of a controller move the camera up and down, so its buttons must not.
+      const up = Number(hands.presses('use')) - Number(hands.presses('run')) + hands.pad.gas;
       eye.photo.move([...hands.wish, up], eye.yaw, eye.pitch, frame);
     } else {
       this.time += frame;
@@ -297,9 +298,9 @@ export class Game {
 
   /** Place and pose of the hero for the other players. */
   private stance(): Stance {
-    const { x, y, z } = this.hero;
-    const { kind = null, air = 0, nose = 0, lean = 0 } = this.ride ?? {};
-    return { x, y, z, heading: this.heading, mount: kind, swing: this.sword.swing > 0, air: air > 0, nose, lean };
+    // In the frame of a mount, the hero is not on the ride yet, but the others already see a rider.
+    const { at: { x, y, z } = this.hero, heading = this.heading, kind = null, air = 0, nose = 0, lean = 0 } = this.ride ?? {};
+    return { x, y, z, heading, mount: kind, swing: this.sword.swing > 0, air: air > 0, nose, lean };
   }
 
   /** Does what the player orders with a key or a button. */

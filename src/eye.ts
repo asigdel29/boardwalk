@@ -64,13 +64,14 @@ export class Eye {
     if (this.photo) {
       this.photo = null;
       // The camera of the photo can look higher and lower than the one behind the player.
-      this.look(0, 0);
+      if (!who.playing) this.look(0, 0);
       return;
     }
     // The isometric camera is far away and has a very long lens, so the photo starts behind the player.
     if (this.flat > 0) {
       this.flat = 0;
-      this.follow(who, 0);
+      this.camera.fov = STREET.fov;
+      this.back(who, STREET.span / (2 * Math.tan((STREET.fov * Math.PI) / 360)), this.yaw, this.pitch);
     }
     const way = this.camera.getWorldDirection(new Vector3());
     this.yaw = Math.atan2(way.x, way.z);

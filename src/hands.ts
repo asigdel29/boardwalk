@@ -52,9 +52,14 @@ export class Hands {
 
   constructor(readonly pad: Pad, private readonly ear: Ear) {}
 
-  /** True while a key or a button of an order is down. */
+  /** True while the key of an order is down. */
+  presses(order: Action): boolean {
+    return this.held.has(order);
+  }
+
+  /** True while the key or the button of an order is down. */
   holds(order: Action): boolean {
-    return this.held.has(order) || Object.entries(BUTTONS).some(([button, one]) => one === order && this.pad.holds(Number(button)));
+    return this.presses(order) || Object.entries(BUTTONS).some(([button, one]) => one === order && this.pad.holds(Number(button)));
   }
 
   /** Movement orders from the keys, the sticks and the buttons, as right and forward from -1 to 1. A window of the page stops them. */
