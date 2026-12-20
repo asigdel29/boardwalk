@@ -51,6 +51,8 @@ Many search engines, and most AI search tools, do not run JavaScript. These file
 
 Write only facts that `about.html` also has.
 
+![The home page without JavaScript: a title, two paragraphs and a list of links](plain.png)
+
 To change the address of the site:
 
 1. Replace the old address in the files of the table and in `README.md`.
