@@ -2,8 +2,8 @@
 import { P } from './kit';
 import type { Corner, Kit, Triple } from './kit';
 import { barrel, chessPiece } from './props';
-import { signText } from './tour';
-import type { SignId } from './tour';
+import { signText } from './stops';
+import type { SignId } from './stops';
 
 /** Draws an emblem that stands on the board and is about two metres high. */
 type Emblem = (k: Kit) => void;

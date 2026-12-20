@@ -1,7 +1,7 @@
 // The menu bar at the top of the page, in the style of the period, with what the player must know at a glance.
 import { RIVALS } from './game';
 import type { Hud } from './game';
-import type { SignId } from './tour';
+import type { SignId } from './stops';
 import { say } from './words';
 import type { Text } from './words/text';
 

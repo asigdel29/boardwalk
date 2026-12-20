@@ -11,7 +11,7 @@ import {
   hydrant, lamp, lawn, pediment, pickets, postbox, railing, roof, roofPlant, roofTank, topiary, trafficLight, tree, walls, win,
 } from './props';
 import type { Builder, Footprint, Random } from './props';
-import { STOPS, runsEast, signFoot } from './tour';
+import { STOPS, runsEast, signFoot } from './stops';
 
 /** Axis-aligned box that stops the walker and the camera. */
 export type Blocker = Box & { height: number };

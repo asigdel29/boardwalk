@@ -8,7 +8,7 @@ import type { Game } from './game';
 import { PIECES, squareOf } from './pieces';
 import { PLAN, drawMark, drawPlan } from './plan';
 import type { Mark } from './plan';
-import { STOPS, signFoot } from './tour';
+import { STOPS, signFoot } from './stops';
 import { say } from './words';
 
 /** Milliseconds between two drawings of the marks. */

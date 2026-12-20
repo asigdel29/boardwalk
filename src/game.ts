@@ -21,8 +21,9 @@ import type { Reins } from './ride';
 import { Sky } from './sky';
 import { recall, remember } from './store';
 import { StreetWalker, allStreets, crowd, waitsFor } from './streets';
-import { STOPS, Tour, signFoot, signOn } from './tour';
-import type { SignId } from './tour';
+import { STOPS, signFoot, signOn } from './stops';
+import { Tour } from './tour';
+import type { SignId } from './stops';
 import { say } from './words';
 
 /** Number of black pawns to capture. */

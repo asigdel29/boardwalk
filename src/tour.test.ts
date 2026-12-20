@@ -7,8 +7,9 @@ import { LOTS, STATIONS, apart, centre, isStreet, toTile } from './city.ts';
 import type { Point } from './city.ts';
 import { Ride } from './ride.ts';
 import { crowd, drive, freeWay, traffic, waitsFor } from './streets.ts';
-import { STOPS, Tour, road, runsEast, signFoot, signOn } from './tour.ts';
-import type { Stop } from './tour.ts';
+import { STOPS, runsEast, signFoot, signOn } from './stops.ts';
+import { Tour, road } from './tour.ts';
+import type { Stop } from './stops.ts';
 
 const TICK = 1 / 60;
 const free = (): boolean => false;
