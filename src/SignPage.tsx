@@ -1,5 +1,5 @@
 // The dialog of a sign. Its text is a section of the page about the maker, so the text has one source and also works without the game.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'preact/hooks';
 import { Dialog } from './Dialogs';
 import { report } from './report';
 import { signText } from './tour';

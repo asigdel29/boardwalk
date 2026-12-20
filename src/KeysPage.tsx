@@ -1,5 +1,5 @@
 // The dialog in which the player gives the actions other keys.
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'preact/hooks';
 import { Dialog } from './Dialogs';
 import { ACTIONS } from './keys';
 import type { Action, Keys } from './keys';

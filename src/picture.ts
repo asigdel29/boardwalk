@@ -1,7 +1,7 @@
 // The picture of the world: draws the city, the player and everything that moves, and sends it through the ink pass.
 import { BasicShadowMap, DirectionalLight, Frustum, HemisphereLight, Matrix4, Mesh, PerspectiveCamera, Scene, Sphere, Vector3, WebGPURenderer } from 'three/webgpu';
 import { Scenery, Traffic } from './actors';
-import { centre, groundHeight, toTile, turnTo } from './city';
+import { apart, centre, groundHeight, toTile, turnTo } from './city';
 import type { Mount } from './city';
 import { CALM } from './feel';
 import { on } from './flags';
@@ -18,6 +18,8 @@ import { air, inkTime, sunlit, view } from './shade';
 import { sunAt } from './sky';
 import type { Light } from './sky';
 import type { Thing } from './space';
+import { freeWay, takes } from './streets';
+import type { StreetWalker } from './streets';
 import { inkMaterial, instances, outline } from './surface';
 import { Treasure } from './treasure';
 
@@ -38,12 +40,12 @@ const SKY = Math.PI * 0.58;
 const SHADE = { street: 80, isometric: 150 };
 const SHADOW_SIZE = 2048;
 
-/** Flag that the guide carries behind the saddle, so that the player sees where to go. */
+/** Flag that the guide carries behind the saddle, so that the player sees where to go. Its top stays below the letters of a sign. */
 function guideFlag(): Mesh {
   return Object.assign(new Mesh(solid((k) => {
-    k.beam([0.5, 1, -0.5], [0.5, 5.2, -0.5], 0.05, P.plain, 0.02, 6);
-    k.box([0.5, 4, -1.5], [0.05, 1.1, 1.9], P.checker, 1);
-    k.ball([0.5, 5.25, -0.5], 0.12, P.plain, 1, 1, 8);
+    k.beam([0.5, 1, -0.5], [0.5, 4.5, -0.5], 0.05, P.plain, 0.02, 6);
+    k.box([0.5, 3.5, -1.5], [0.05, 1, 1.9], P.checker, 1);
+    k.ball([0.5, 4.55, -0.5], 0.12, P.plain, 1, 1, 8);
   }), inkMaterial), { castShadow: true, matrixAutoUpdate: false });
 }
 
@@ -115,8 +117,11 @@ export class Picture {
     const scene = new Scene().add(this.dome, this.sun, chosen, parts.marker, parts.flag);
     scene.add(...[game.city, game.match, ...moving].map(({ node }) => node));
     this.ink = new InkPass(this.renderer, scene, this.camera, this.lamps);
+    const people = (): StreetWalker[] => [...game.citizens, ...game.rivals.filter(({ burst }) => !burst).map(({ walker }) => walker)];
+    game.tour.room = (ride) => freeWay(ride, parts.traffic.cars, people());
+    game.tour.taken = (place) => takes(place, [...parts.traffic.cars, ...people()]);
     // Lets a test read positions and find screen points; not in the production build.
-    if (import.meta.env.DEV) Object.assign(window, { game, camera: this.camera, renderer: this.renderer });
+    if (import.meta.env.DEV) Object.assign(window, { game, parts, camera: this.camera, renderer: this.renderer });
   }
 
   /**
@@ -254,6 +259,31 @@ export class Picture {
     music.step(game.playing ? 'chess' : game.ride ? 'ride' : walk, dt);
   }
 
+  /** Moves and draws the citizens. */
+  private drawCitizens(dt: number, held: (one: StreetWalker) => boolean, sees: (p: Vector3, radius: number) => boolean): void {
+    const { game, parts } = this;
+    for (const troop of parts.citizens) troop.clear();
+    game.citizens.forEach((w, i) => {
+      w.step(dt, held(w));
+      if (sees(w.at, 2)) parts.citizens[i % CROWD.length].put(w.at, w.heading, { stride: twelfth(w.walked * 2.4), swing: 0, burst: 0 });
+    });
+  }
+
+  /** Moves and draws the black pawns, which stop and shake when the player comes near. During the tour, they leave him in peace. */
+  private drawRivals(dt: number, held: (one: StreetWalker) => boolean, sees: (p: Vector3, radius: number) => boolean): void {
+    const { game, parts, time } = this;
+    parts.rivals.clear();
+    game.rivals.forEach(({ walker, burst }, i) => {
+      const near = !game.tour.on && walker.at.distanceTo(game.hero) < 6;
+      walker.step(dt, near || burst > 0 || held(walker));
+      if (near && !burst) {
+        walker.heading = turnTo(walker.heading, Math.atan2(game.hero.x - walker.at.x, game.hero.z - walker.at.z), dt * 6);
+      }
+      const shake = near && !burst ? 0.12 + Math.abs(Math.sin(time * 7)) * 0.16 : 0;
+      if (sees(walker.at, 2)) parts.rivals.put(walker.at, walker.heading, { stride: near ? 0 : twelfth(walker.walked * 2.4), swing: shake, burst }, i);
+    });
+  }
+
   /** Moves the world by a number of seconds and draws it. */
   private draw(frame: number): void {
     const { camera, game, parts } = this;
@@ -268,10 +298,12 @@ export class Picture {
 
     // Moving things are drawn when they are large enough and in the picture, or so near that their shadow can be.
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-    const sees = (p: Vector3, radius: number): boolean => {
+    const reaches = (p: Vector3, radius: number): boolean => {
       const distance = p.distanceTo(camera.position);
       return distance * view.pixel.value < 0.16 && (distance < 14 || frustum.intersectsSphere(new Sphere(p, radius + 2)));
     };
+    // One who touches the eye would fill the picture.
+    const sees = (p: Vector3, radius: number): boolean => (camera.position.y > 8 || apart(p, camera.position) > radius * 1.5) && reaches(p, radius);
 
     parts.stable.clear();
     for (const ride of game.rides) {
@@ -284,27 +316,14 @@ export class Picture {
 
     this.drawGuests(frame, sees);
     this.drawGuide();
-
-    for (const troop of parts.citizens) troop.clear();
-    game.citizens.forEach((w, i) => {
-      w.step(dt, w.at.distanceTo(game.hero) < 1.4);
-      if (sees(w.at, 2)) parts.citizens[i % CROWD.length].put(w.at, w.heading, { stride: twelfth(w.walked * 2.4), swing: 0, burst: 0 });
-    });
-    parts.rivals.clear();
-    game.rivals.forEach(({ walker, burst }, i) => {
-      const near = walker.at.distanceTo(game.hero) < 6;
-      walker.step(dt, near || burst > 0);
-      if (near && !burst) {
-        walker.heading = turnTo(walker.heading, Math.atan2(game.hero.x - walker.at.x, game.hero.z - walker.at.z), dt * 6);
-      }
-      const shake = near && !burst ? 0.12 + Math.abs(Math.sin(time * 7)) * 0.16 : 0;
-      if (sees(walker.at, 2)) parts.rivals.put(walker.at, walker.heading, { stride: near ? 0 : twelfth(walker.walked * 2.4), swing: shake, burst }, i);
-    });
-    parts.traffic.step(dt, game.hero, camera.position, sees);
+    const held = game.way();
+    this.drawCitizens(dt, held, sees);
+    this.drawRivals(dt, held, sees);
+    parts.traffic.step(dt, game.hero, game.tour, sees);
     parts.scenery.step(time, camera.position);
     parts.treasure.node.visible = on('pieces');
     parts.treasure.step(time, game.pieces.found, sees);
-    game.match.step(dt, time, game.playing, sees);
+    game.match.step(dt, time, game.playing, reaches);
 
     this.markGoal(time);
     parts.marker.visible = game.flat > 0.6;

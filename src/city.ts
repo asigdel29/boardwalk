@@ -145,6 +145,24 @@ export function centre(x: number, y: number): Point {
   return { x: (x + 0.5) * TILE, z: (y + 0.5) * TILE };
 }
 
+/** Metres from the middle of a street to the lane on its right side. */
+export const LANE = 1.7;
+
+/** Step from a tile to the one beside it. */
+export type Way = readonly number[];
+
+/** Point in a tile where the line that comes in one direction meets the line that leaves in another. Both lines are at a distance on the right side. */
+export function bend([x, y]: Way, [ax, ay]: Way, [bx, by]: Way, aside: number): Point {
+  const c = centre(x, y);
+  const straight = ax === bx && ay === by;
+  return { x: c.x - (straight ? ay : ay + by) * aside, z: c.z + (straight ? ax : ax + bx) * aside };
+}
+
+/** True if those who walk or drive can cross the street in a tile: at a crossing, or where a street ends and they turn back. */
+export function crosses(x: number, y: number): boolean {
+  return SIDES.filter(([dx, dy]) => isStreet(x + dx, y + dy)).length !== 2;
+}
+
 /** Dirt track: the column of tiles, and the first and last row. */
 export const TRACK = { x: 26, from: 18, to: 24 };
 
@@ -238,7 +256,7 @@ const station = (kind: Mount, x: number, y: number, turns: number): Station => (
 /** Every ride at the start of the game. */
 export const STATIONS: Station[] = [
   // Near the start, at the garage, beside the chess square and at the dirt track.
-  station('horse', 35.2, 31.14, 1), station('bike', 33.75, 31.14, 1),
+  station('horse', 35.2, 31.86, 1), station('bike', 33.75, 31.14, 1),
   station('bike', 31.25, 25.13, 1), station('bike', 31.55, 25.13, 1), station('bike', 31.85, 25.13, 1),
   station('horse', 34.13, 21.6, 0), station('horse', 34.13, 22.4, 0), station('horse', 34.13, 23.2, 0),
   station('bike', 26.2, 17.14, 1), station('bike', 26.8, 25.86, 3),

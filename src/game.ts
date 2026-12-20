@@ -1,7 +1,6 @@
 // The player: position, rides, sword and camera, with the keys, taps and drags that control them. It draws nothing.
 import { Raycaster, Vector2, Vector3 } from 'three/webgpu';
 import type { PerspectiveCamera } from 'three/webgpu';
-import { StreetWalker, allStreets, streetTiles } from './actors';
 import { BOARD, COLS, DEPTH, STATIONS, TILE, apart, centre, codeAt, findPath, groundHeight, isOpen, nearestFree, toTile, turnTo } from './city';
 import type { Mount, Point } from './city';
 import type { City } from './cityMesh';
@@ -21,6 +20,7 @@ import { Ride } from './ride';
 import type { Reins } from './ride';
 import { Sky } from './sky';
 import { recall, remember } from './store';
+import { StreetWalker, allStreets, crowd, waitsFor } from './streets';
 import { STOPS, Tour, signFoot, signOn } from './tour';
 import type { SignId } from './tour';
 import { say } from './words';
@@ -38,9 +38,6 @@ const REACH = 2.6;
 const ARM = 3.4;
 const ISO = { yaw: (-135 * Math.PI) / 180, pitch: Math.PI / 6, fov: 8, span: 78 };
 const EYE = { fov: 40, span: 8.6 };
-
-/** Number of people on the streets. */
-const CITIZENS = 60;
 
 /** Order of the player: the action of a key, the dialog that a controller opens, or a picture in the photo mode. */
 export type Order = Action | 'options' | 'shot';
@@ -122,6 +119,8 @@ export type Hud = {
   clock: string;
   /** True in the photo mode. */
   photo: boolean;
+  /** True while a line of news shows. */
+  news: boolean;
   /** Next sign of the guided tour, and true if the player stands before it; null without a guide. */
   tour: { id: SignId; here: boolean } | null;
 };
@@ -184,7 +183,7 @@ export class Game {
   readonly feel = new Feel();
   /** Hour and weather of the city. */
   readonly sky = new Sky();
-  readonly citizens = streetTiles(CITIZENS, 2).map((t, i) => new StreetWalker(t, 1.5 + (i % 3) * 0.3, i % 2 ? 2.9 : 3.2));
+  readonly citizens = crowd();
   rivals: Rival[] = [];
   /** True while the hero plays chess; the board then owns taps and the camera. */
   playing = false;
@@ -243,7 +242,7 @@ export class Game {
     if (this.ride) this.drive(this.ride, dt);
     else this.walk(dt);
     this.hop = false;
-    if (!this.playing) this.strike(dt);
+    if (!this.playing && !this.tour.on) this.strike(dt);
     this.search();
     if (this.open) this.live(dt);
   }
@@ -255,9 +254,9 @@ export class Game {
     this.teach(dt);
   }
 
-  /** Takes a lost piece that is in reach. */
+  /** Takes a lost piece that is in reach. During the tour, nothing interrupts the guide. */
   private search(): void {
-    if (!on('pieces') || !this.pieces.take(this.hero)) return;
+    if (!on('pieces') || this.tour.on || !this.pieces.take(this.hero)) return;
     const { size } = this.pieces.found;
     const last = size === PIECES.length;
     this.tell(last ? say('White has all its pieces again!') : say('Lost piece {0} of {1}', size, PIECES.length));
@@ -287,6 +286,9 @@ export class Game {
       if (far(horse) > CALL) Object.assign(horse.at, { x: this.hero.x, y: this.hero.y, z: this.hero.z });
       this.mount(horse);
     }
+    // A blow that is under way would stand still during the tour.
+    this.swing = 0;
+    this.again = false;
     tour.lead(this.ride!);
     this.loose = false;
   }
@@ -368,7 +370,7 @@ export class Game {
       near: near instanceof Ride ? near.kind : near, riding: this.ride?.kind ?? null, ...this.hint(),
       lesson: this.news.left > 0 ? this.news.text : (!this.photo && lesson?.text(this)[this.hand]) || '', hand: this.hand, useKey: this.hand === 'pad' ? this.feel.pad.name(PAD.west) : this.keys.name('use'),
       ready: this.city.ready, players: this.link.live ? this.link.guests.seen.length + 1 : 0,
-      chess: this.playing ? this.match.status : null, clock: clockText(this.sky.hour), photo: this.photo !== null,
+      chess: this.playing ? this.match.status : null, clock: clockText(this.sky.hour), photo: this.photo !== null, news: this.news.left > 0,
       tour: tour.on ? { id: tour.stop.id, here: tour.here } : null,
     };
   }
@@ -452,6 +454,23 @@ export class Game {
     this.feel.hit(rival.walker.at);
   }
 
+  /** Tells which people must wait now, because the player stands in their way or a rider comes. */
+  way(): (one: StreetWalker) => boolean {
+    const { hero, ride, tour } = this;
+    if (tour.on && ride) {
+      const comers = tour.comers(ride);
+      return (one) => comers.some((rider) => waitsFor(one, rider));
+    }
+    return (one) => apart(one.at, hero) < 1.4 || (!!ride && waitsFor(one, ride));
+  }
+
+  /** Turns the eye to look over a ride that moves. On the tour, it also follows a ride that stands and turns to a sign. */
+  private chase(ride: Ride, dt: number): void {
+    if (Math.abs(ride.speed) < 1 && !this.tour.on) return;
+    this.yaw = turnTo(this.yaw, ride.heading, dt * 3.4);
+    this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 1.5);
+  }
+
   /** Places the camera behind the player, over the chessboard, or far away with a long lens for the isometric view. */
   aim(camera: PerspectiveCamera, time: number, dt: number): void {
     const { ride } = this;
@@ -466,10 +485,7 @@ export class Game {
     const t = this.flat;
     const free = time - this.lastDrag > 1.2;
     if (!iso && free && this.path.length) this.yaw = turnTo(this.yaw, this.heading, dt * 1.6);
-    if (!iso && free && ride && Math.abs(ride.speed) > 1) {
-      this.yaw = turnTo(this.yaw, ride.heading, dt * 3.4);
-      this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 1.5);
-    }
+    if (!iso && free && ride) this.chase(ride, dt);
     if (this.playing) {
       this.overBoard(camera, CALM.matches ? 1 : Math.min(1, dt * 3.5));
       return;
