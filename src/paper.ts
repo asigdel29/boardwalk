@@ -102,16 +102,17 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
   write('UNTITLED', title, small || height < 660 ? 64 : 96);
   // The knight fills the room between the title and the texts. The buttons need 100 at the lower edge.
   const top = title + height * 0.055;
-  const texts = 128 + line * 2 + lines.length * 22;
+  const texts = 128 + line * 3 + lines.length * 22;
   const room = Math.min(height * 0.34, width * 0.5, height - 100 - texts - top);
   const tall = room < 40 ? 0 : room;
-  const foot = Math.round(top + tall);
+  const foot = Math.round(tall ? top + tall : title);
   knight(pen, middle, foot, tall / 4.6);
 
   write(say('A CITY ON A CHESSBOARD'), foot + 44, size);
-  write(say('by Anu Sigdel, founding engineer at Lora'), foot + 46 + line, size);
-  write(say('leads engineering, and still writes code'), foot + 46 + line * 2, size);
-  const keys = foot + 80 + line * 2;
+  write(say('by Anu Sigdel'), foot + 46 + line, size);
+  write(say('founding engineer at Lora'), foot + 46 + line * 2, size);
+  write(say('engineering leader who still ships'), foot + 46 + line * 3, size);
+  const keys = foot + 80 + line * 3;
   lines.forEach(([key, text], i) => {
     write(key, keys + i * 22, 16, middle - 28, 'right');
     write(text, keys + i * 22, 16, middle - 8, 'left');
