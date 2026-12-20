@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /pawn/
+
+Sitemap: https://untitled-game-seven.vercel.app/sitemap.xml
