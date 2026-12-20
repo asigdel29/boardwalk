@@ -17,7 +17,12 @@ export class Sword {
   /** True for a blow that the player ordered during the last one. */
   private again = false;
 
-  constructor(private readonly feel: Pick<Feel, 'hit' | 'swing'>) {}
+  private readonly feel: Pick<Feel, 'hit' | 'swing'>;
+
+  /** The feel of the game makes the noise and the star of each blow. */
+  constructor(feel: Pick<Feel, 'hit' | 'swing'>) {
+    this.feel = feel;
+  }
 
   /** Orders a blow. It starts now, or after the one that is under way. */
   order(): void {

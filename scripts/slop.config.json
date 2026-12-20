@@ -2,6 +2,7 @@
   "$comment": [
     "Settings of the slop gate for this repository. The engine is in scripts/slop/.",
     "maxDelta is the main gate: how much one change can move each metric. The values are the median human change for each commit in the SlopCodeBench paper.",
+    "thresholds is the lock: no function has more than 10 branches, and at most 2 of 1000 lines are waste or copies.",
     "Never raise a limit to make a failed build pass. Remove the branches or the duplicate code instead."
   ],
   "languages": {
@@ -25,8 +26,8 @@
   },
   "hotCallables": true,
   "thresholds": {
-    "erosion": null,
-    "verbosity": null
+    "erosion": 0,
+    "verbosity": 0.002
   },
   "calibratedAtRulePackVersion": 1
 }

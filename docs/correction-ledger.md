@@ -20,7 +20,7 @@ When the same correction is necessary two or more times, make a check, not one m
 | # | Correction | Check | Status |
 | --- | --- | --- | --- |
 | 1 | The site must be lighter | `checks/size.ts` | enforced |
-| 2 | A new function with more than 10 branches, or a complex function that got more branches | `scripts/slop-gate.sh` | enforced |
+| 2 | A function with more than 10 branches | `scripts/slop-gate.sh` | enforced |
 | 3 | A new copied block | `scripts/slop-new-clones.ts` | enforced |
 | 4 | A visible change with no picture | `checks/pr-evidence.ts` | enforced |
 | 5 | A prose rule where a check is possible | `checks/rule-tags.ts` | enforced |

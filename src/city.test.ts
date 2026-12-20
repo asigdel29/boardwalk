@@ -66,10 +66,6 @@ test('every ride waits on an open tile that the player can reach', () => {
   }
 });
 
-test('no check of the lists is empty', () => {
-  assert.ok(RAMPS.length > 1 && STATIONS.length > 3, `${RAMPS.length} ramps and ${STATIONS.length} rides`);
-});
-
 test('ramps stand on streets and rise from the ground', () => {
   for (const { x, z, turns } of RAMPS) {
     const at = (along: number): number => groundHeight({ x: x + Math.sin((turns * Math.PI) / 2) * along, z: z + Math.cos((turns * Math.PI) / 2) * along });

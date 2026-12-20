@@ -91,13 +91,15 @@ flowchart LR
 | Part | File | Job |
 | --- | --- | --- |
 | Paper | `src/main.ts`, `src/paper.ts` | Shows the first page at once, and loads the game behind it. |
-| Game | `src/game.ts`, `src/ride.ts` | Moves the player, the rides and the camera. |
+| Game | `src/game.ts`, `src/ride.ts`, `src/sword.ts` | Moves the player and the rides, and does what the player orders. |
+| Camera | `src/eye.ts`, `src/photo.ts` | Follows the player, or goes free in the photo mode. |
+| Walls | `src/walls.ts` | Stop a walker, a ride, the camera and a tap. |
 | Tour | `src/tour.ts`, `src/stops.ts`, `src/gantry.ts` | Leads the player from sign to sign, and makes the signs. |
-| Streets | `src/streets.ts` | Moves the people and the cars, and tells who waits for whom. |
+| Streets | `src/streets.ts` | Moves the people, the pawns and the cars, and tells who waits for whom. |
 | Texts of the signs | `about.html`, `src/SignPage.tsx` | One page about the maker. A sign shows one section of it. |
-| City threads | `src/builder.worker.ts` | Make the shapes of the city, away from the page. |
+| City threads | `src/builder.worker.ts`, `src/buildings.ts` | Make the shapes of the city, away from the page. |
 | Chess thread | `src/opponent.worker.ts` | Finds the moves of the black pieces. |
-| Controls | `src/keys.ts`, `src/pad.ts`, `src/focus.ts` | Change keys and buttons to orders, also in the dialogs. |
+| Controls | `src/hands.ts`, `src/keys.ts`, `src/pad.ts`, `src/focus.ts` | Change keys and buttons to orders, also in the dialogs. |
 | Picture | `src/picture.ts`, `src/ink.ts` | Draws the scene and changes it to black and white pixels. |
 | Link | `src/net.ts` | Sends the position of the player, and gives smooth positions of the others. |
 | Relay | `api/world.ts` | Sends the positions of all guests to all guests. It knows no rules of the game. |
