@@ -1,6 +1,6 @@
 // Other players: sends the place of the hero to the relay, and gives smooth places of the guests from its snapshots.
 // It has no graphics, so a test can drive it. The game works as before when no relay answers.
-import { apart, turnTo } from './city.ts';
+import { apart, clamp, turnTo } from './city.ts';
 import type { Mount } from './city.ts';
 import { on } from './flags.ts';
 
@@ -57,19 +57,16 @@ const MARGIN = 20;
 
 const MOUNTS: (Mount | null)[] = [null, 'horse', 'bike'];
 
-/** Nearest whole number from low to high. */
-const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, Math.round(n)));
-
 /** Writes a stance in centimetres and 256 steps of a turn. */
 export function encode(stance: Stance): Uint8Array<ArrayBuffer> {
   const view = new DataView(new ArrayBuffer(SIZE));
-  view.setUint16(1, clamp((stance.x + MARGIN) * 100, 0, 65535), true);
-  view.setUint16(3, clamp((stance.z + MARGIN) * 100, 0, 65535), true);
-  view.setUint8(5, clamp(stance.y * 20, 0, 255));
+  view.setUint16(1, clamp(Math.round((stance.x + MARGIN) * 100), 0, 65535), true);
+  view.setUint16(3, clamp(Math.round((stance.z + MARGIN) * 100), 0, 65535), true);
+  view.setUint8(5, clamp(Math.round(stance.y * 20), 0, 255));
   view.setUint8(6, Math.round((stance.heading / (2 * Math.PI)) * 256) & 255);
   view.setUint8(7, MOUNTS.indexOf(stance.mount) | (stance.swing ? 4 : 0) | (stance.air ? 8 : 0));
-  view.setInt8(8, clamp(stance.nose * 80, -127, 127));
-  view.setInt8(9, clamp(stance.lean * 80, -127, 127));
+  view.setInt8(8, clamp(Math.round(stance.nose * 80), -127, 127));
+  view.setInt8(9, clamp(Math.round(stance.lean * 80), -127, 127));
   return new Uint8Array(view.buffer);
 }
 

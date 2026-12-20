@@ -1,5 +1,5 @@
 // The sixteen lost pieces of White: where they are, and which ones the player has found. It has no graphics, so a test can drive it.
-import { COLS, TILE, groundHeight } from './city.ts';
+import { COLS, TILE, clamp, groundHeight } from './city.ts';
 import type { Point } from './city.ts';
 import { recall, remember } from './store.ts';
 
@@ -28,7 +28,7 @@ const REACH = 2;
 
 /** Name of the chess square of a place, when the city is a board of eight by eight. */
 export const squareOf = ({ x, z }: Point): string => {
-  const step = (metres: number): number => Math.max(0, Math.min(7, Math.floor((metres / (COLS * TILE)) * 8)));
+  const step = (metres: number): number => clamp(Math.floor((metres / (COLS * TILE)) * 8), 0, 7);
   return 'ABCDEFGH'[step(x)] + (8 - step(z));
 };
 

@@ -91,6 +91,9 @@ export type Lot = { code: string; x: number; y: number; size: number };
 /** A point on the ground in metres. */
 export type Point = { x: number; z: number };
 
+/** A point in space in metres. */
+export type Place = Point & { y: number };
+
 /** Edges of a box on the ground in metres. */
 export type Box = { x0: number; x1: number; z0: number; z1: number };
 
@@ -166,8 +169,8 @@ export function crosses(x: number, y: number): boolean {
 /** Dirt track: the column of tiles, and the first and last row. */
 export const TRACK = { x: 26, from: 18, to: 24 };
 
-/** Height of the track centre line, at a distance in metres from its north end. */
-export function trackHeight(along: number): number {
+/** Height of the track at a distance in metres from its north end, and from its centre line. */
+export function trackHeight(along: number, aside: number): number {
   // Each face gets steeper toward its lip, which throws a fast ride into the air.
   const face = (from: number, lip: number, height: number, bend: number): number => {
     const t = (along - from) / (lip - from);
@@ -177,7 +180,7 @@ export function trackHeight(along: number): number {
   const double = face(5, 11, 1.7, 1.5) + face(23, 17, 1.7, 1.5);
   const waves = along > 26 && along < 38 ? 0.45 * Math.sin(((along - 26) * Math.PI) / 3) ** 2 : 0;
   const table = along > 46 && along < 49 ? 1 : face(41, 46, 1, 1.2) + face(54, 49, 1, 1.2);
-  return Math.max(double, waves, table);
+  return Math.max(double, waves, table) * clamp((3.6 - Math.abs(aside)) / 0.9, 0, 1);
 }
 
 /** Wooden ramp in the middle of a street: the low end, and the quarter turns from +z to the way up. */
@@ -211,10 +214,7 @@ export function jumpHeight(p: Point): number {
   const x = toTile(p.x);
   const y = toTile(p.z);
   const code = codeAt(x, y);
-  if (code === 'x') {
-    const off = Math.abs(p.x - centre(x, y).x);
-    return trackHeight(p.z - TRACK.from * TILE) * Math.min(1, Math.max(0, (3.6 - off) / 0.9));
-  }
+  if (code === 'x') return trackHeight(p.z - TRACK.from * TILE, p.x - centre(x, y).x);
   if (!isStreet(x, y)) return 0;
   for (const ramp of RAMPS) {
     const dx = p.x - ramp.x;
@@ -234,6 +234,9 @@ export function groundHeight(p: Point): number {
   return code === 'X' && Math.max(Math.abs(p.x - BOARD.x), Math.abs(p.z - BOARD.z)) < 10 ? BOARD.floor : KERB;
 }
 
+/** Nearest number from low to high. */
+export const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));
+
 /** Distance between two points on the map; heights do not count. */
 export const apart = (a: Point, b: Point): number => Math.hypot(b.x - a.x, b.z - a.z);
 
@@ -242,6 +245,9 @@ export function turnTo(from: number, to: number, amount: number): number {
   const gap = Math.atan2(Math.sin(to - from), Math.cos(to - from));
   return from + gap * Math.min(1, amount);
 }
+
+/** Place where the hero starts, in tiles, and his direction in degrees. */
+export const START = { x: 34, y: 31, yaw: 235 };
 
 /** Kinds of ride. */
 export type Mount = 'horse' | 'bike';

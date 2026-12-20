@@ -79,7 +79,7 @@ test('ramps stand on streets and rise from the ground', () => {
 });
 
 test('the track is level at both ends', () => {
-  assert.equal(trackHeight(0), 0);
-  assert.equal(trackHeight(56), 0);
-  assert.ok(trackHeight(11) > 1.6 && trackHeight(14) === 0);
+  assert.equal(trackHeight(0, 0), 0);
+  assert.equal(trackHeight(56, 0), 0);
+  assert.ok(trackHeight(11, 0) > 1.6 && trackHeight(14, 0) === 0);
 });

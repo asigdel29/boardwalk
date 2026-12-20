@@ -1,7 +1,7 @@
 // The menu bar at the top of the page, in the style of the period, with what the player must know at a glance.
-import { RIVALS } from './game';
 import type { Hud } from './game';
 import type { SignId } from './stops';
+import { PAWNS } from './streets';
 import { say } from './words';
 import type { Text } from './words/text';
 
@@ -31,7 +31,7 @@ export function Menu({ hud, view, open, onOpen }: { hud: Hud; view: Command[]; o
       {hud.hint && <span className="hint">{hud.hint} <i style={{ rotate: `${hud.turn * 22.5}deg` }} /></span>}
       {hud.players > 0 && <span className="players">{say('Players {0}', hud.players)}</span>}
       <span className="clock">{hud.clock}</span>
-      <output aria-label={say('Captured pawns')}>{hud.captured}/{RIVALS}</output>
+      <output aria-label={say('Captured pawns')}>{hud.captured}/{PAWNS}</output>
     </nav>
   );
 }

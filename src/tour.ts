@@ -1,6 +1,6 @@
 // The guided tour: the guide who rides ahead of the player from one sign to the next.
 // It has no graphics, so a test can drive it.
-import { LANE, RAMPS, SIDES, TILE, apart, bend, centre, crosses, isStreet, toTile, turnTo } from './city.ts';
+import { LANE, RAMPS, SIDES, TILE, apart, bend, centre, clamp, crosses, isStreet, toTile, turnTo } from './city.ts';
 import type { Point, Way } from './city.ts';
 import { Ride } from './ride.ts';
 import type { Reins } from './ride.ts';
@@ -79,11 +79,14 @@ function toward(ride: Ride, goal: Point, speed: number, dt: number): Reins {
   const back = Math.abs(off) > (ride.speed < 2 ? 0.3 : 1.9) && speed > 0;
   if (back) ride.heading = turnTo(ride.heading, way, dt * 4);
   const gas = back ? 0 : (speed * Math.max(0.4, Math.cos(off))) / ride.top;
-  return { gas, steer: Math.max(-1, Math.min(1, off * -2.5)), hop: false, boost: false };
+  return { gas, steer: clamp(off * -2.5, -1, 1), hop: false, boost: false };
 }
 
 /** Someone who comes along a street: the place, the direction and the speed. */
 export type Comer = { at: Point; heading: number; speed: number };
+
+/** What the tour asks about the streets: the free metres in front of a rider, and whether somebody is too near to a place to start there. */
+type Road = { room: (rider: Comer) => number; taken: (place: Point) => boolean };
 
 /** The guide, and the place of the player on the tour. */
 export class Tour {
@@ -96,10 +99,6 @@ export class Tour {
   here = false;
   /** Hears that the player has seen all signs. */
   onEnd: () => void = () => {};
-  /** Tells how many metres of the street are free in front of a ride. */
-  room: (ride: Ride) => number = () => Infinity;
-  /** True if a car or a person is too near to a place, so that the guide cannot start there. */
-  taken: (place: Point) => boolean = () => false;
   /** The point behind the guide and those that he still passes, the same for the player, and the tiles from the player to the sign. */
   private path: Point[] = [];
   private lane: Point[] = [];
@@ -109,6 +108,11 @@ export class Tour {
   private still = 0;
   /** Seconds in which the riders do not wait for the traffic, after a rider and a car waited for each other. */
   private bold = 0;
+  private readonly streets: Road;
+
+  constructor(streets: Road) {
+    this.streets = streets;
+  }
 
   /** The sign that comes next. */
   get stop(): Stop {
@@ -155,7 +159,7 @@ export class Tour {
       const passed = left.length > 1 && along(left[0], guide.at, ways[Math.max(0, at - 1)]) > 0;
       return [{ ...guide.at }, ...left.slice(passed ? 1 : 0)];
     }
-    const first = Math.max(0, points.findIndex((p) => !this.taken(p)));
+    const first = Math.max(0, points.findIndex((p) => !this.streets.taken(p)));
     Object.assign(guide.at, points[first], { y: 0 });
     guide.speed = 0;
     guide.heading = Math.atan2(guide.at.x - ride.at.x, guide.at.z - ride.at.z);
@@ -187,7 +191,7 @@ export class Tour {
   }
 
   /** Those for whom the people wait: both riders, each on the line that he is on, and on the line after the next corner. */
-  comers(ride: Ride): Comer[] {
+  comers(ride: Comer): Comer[] {
     const lines = [{ path: this.lane, speed: ride.speed }, { path: this.path, speed: this.guide.speed }];
     return lines.flatMap(({ path, speed }) => path.slice(1, 3).map((to, i) => ({ at: path[i], heading: Math.atan2(to.x - path[i].x, to.z - path[i].z), speed })));
   }
@@ -233,7 +237,7 @@ export class Tour {
 
   /** Speed that lets a rider stop before the next car or person. */
   private free(ride: Ride): number {
-    return this.bold > 0 ? PACE : brake(this.room(ride) - CLEAR);
+    return this.bold > 0 ? PACE : brake(this.streets.room(ride) - CLEAR);
   }
 
   /** Counts the time at a sign. After the player has read the text, the tour goes on soon. */

@@ -1,9 +1,8 @@
 // The ears of the player: each thing in the city sounds from its place, behind walls it is dull, and the streets answer with an echo.
+import { clamp } from './city.ts';
+import type { Place } from './city.ts';
 import type { Sky } from './sky';
 import type { Sound } from './sound';
-
-/** Place in metres. */
-type Place = { x: number; y: number; z: number };
 
 /**
  * How each kind of thing sounds. A motor hums with a pitch that grows with the speed. The others make a short noise after each
@@ -38,7 +37,7 @@ export function around(ear: Place, yaw: number, at: Place): [right: number, up: 
 }
 
 /** Factor of the pitch of a thing whose distance grows by a speed in m/s: below 1 when it goes away. */
-export const shift = (away: number): number => SOUND_SPEED / (SOUND_SPEED + Math.max(-60, Math.min(60, away)));
+export const shift = (away: number): number => SOUND_SPEED / (SOUND_SPEED + clamp(away, -60, 60));
 
 /** The nearest things in reach, with their distances, the nearest one first. */
 export function nearest(things: Thing[], ear: Place): { thing: Thing; far: number }[] {

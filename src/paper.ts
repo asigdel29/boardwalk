@@ -83,6 +83,23 @@ function titleSize(width: number, height: number): number {
   return width < 560 || height < 660 ? 64 : 96;
 }
 
+/** Squares in the bar of the page. */
+const SQUARES = 16;
+
+/** The controls, as pairs of a key and what it does. */
+const controls = (): string[][] => (matchMedia('(pointer: coarse)').matches
+  ? [[say('Stick'), say('walk or steer')], [say('Drag'), say('look around')], [say('Tap'), say('go there, attack, ride')], [say('Jump'), say('fly off a ramp')]]
+  : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess, read a sign')]]);
+
+/** Draws a row of squares. One of them turns black for each part of the city that is ready. */
+function drawBar(pen: OffscreenCanvasRenderingContext2D, middle: number, top: number, ready: number): void {
+  for (let i = 0; i < SQUARES; i++) {
+    const x = middle + (i - SQUARES / 2) * 14;
+    pen.strokeRect(x + 1, top + 1, 12, 12);
+    if (i < Math.floor(ready * SQUARES)) pen.fillRect(x, top, 14, 14);
+  }
+}
+
 /** Draws the front of the page for a part of the city that is ready, from 0 to 1. */
 function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void {
   const { width, height } = pen.canvas;
@@ -98,10 +115,7 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
     const half = align === 'center' ? (Math.round(pen.measureText(text).width) % 2) / 2 : 0;
     pen.fillText(text, x + half, Math.round(y));
   };
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const lines = low ? [] : touch
-    ? [[say('Stick'), say('walk or steer')], [say('Drag'), say('look around')], [say('Tap'), say('go there, attack, ride')], [say('Jump'), say('fly off a ramp')]]
-    : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess, read a sign')]];
+  const lines = low ? [] : controls();
   const line = small ? 22 : 33;
   const size = small ? 16 : 32;
   const title = Math.max(84, height * 0.145);
@@ -123,14 +137,8 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
     write(key, keys + i * 22, 16, middle - 28, 'right');
     write(text, keys + i * 22, 16, middle - 8, 'left');
   });
-  // One square of the bar turns black for each part that is ready.
   const bar = keys + lines.length * 22 + 8;
-  const squares = 16;
-  for (let i = 0; i < squares; i++) {
-    const x = middle - (squares / 2) * 14 + i * 14;
-    pen.strokeRect(x + 1, bar + 1, 12, 12);
-    if (i < Math.floor(ready * squares)) pen.fillRect(x, bar, 14, 14);
-  }
+  drawBar(pen, middle, bar, ready);
   write(say(ready === 1 ? 'TEAR THE PAGE' : 'SETTING UP THE BOARD'), bar + 40, ready === 1 ? 32 : 16);
 }
 
@@ -252,8 +260,7 @@ export class Paper {
 
   /** Part of the city that is ready, from 0 to 1; the page opens at 1. */
   set ready(part: number) {
-    const squares = Math.floor(part * 16);
-    const news = squares !== Math.floor(this.part * 16);
+    const news = Math.floor(part * SQUARES) !== Math.floor(this.part * SQUARES);
     this.part = part;
     this.button.ariaDisabled = String(part < 1);
     this.button.textContent = part < 1 ? `${Math.floor(part * 100)}%` : say('Open');

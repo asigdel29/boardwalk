@@ -599,8 +599,7 @@ function trackGate(k: Kit, z: number): void {
 
 const track: Builder = (k, r, lot) => {
   const from = (lot.y - TRACK.from) * TILE;
-  const side = (x: number): number => Math.min(1, Math.max(0, (3.6 - Math.abs(x)) / 0.9));
-  k.ground([0, 0.01, 0], TILE, TILE, 0.4, (x, z) => trackHeight(from + z + TILE / 2) * side(x), P.dirt);
+  k.ground([0, 0.01, 0], TILE, TILE, 0.4, (x, z) => trackHeight(from + z + TILE / 2, x), P.dirt);
   k.box([0, -3, 0], [TILE, 3, TILE], P.dirt);
   for (const s of [-1, 1]) {
     // Tyre walls and hay bales along the edges, with gaps for walkers.

@@ -1,13 +1,14 @@
 // The game of chess on the giant board: figures that walk to their squares and fight for them, as on the Macintosh in 1988.
 import { Matrix4, Object3D, Vector3 } from 'three/webgpu';
-import { KING, QUEEN, inCheck, keyOf, legalMoves, opening, play, resultOf } from './chess';
+import { KING, KNIGHT, QUEEN, inCheck, keyOf, legalMoves, opening, play, resultOf } from './chess';
 import type { Move, Position, Result } from './chess';
-import { BOARD, turnTo } from './city';
+import { BOARD, clamp, turnTo } from './city';
 import { Troop } from './figures';
 import type { Role } from './figures';
 import { solid } from './kit';
 import { report } from './report';
 import { instances, outline } from './surface';
+import { passes } from './walls';
 import { say } from './words';
 
 /** Role of each piece number; the knights look like the hero. */
@@ -26,6 +27,13 @@ type Act = (dt: number) => boolean;
 
 /** Middle of a square in metres. */
 const spot = (square: number): Vector3 => new Vector3(BOARD.x + ((square % 8) - 3.5) * BOARD.square, BOARD.floor, BOARD.z + ((square >> 3) - 3.5) * BOARD.square);
+
+/** Square under a point on the board, or -1 beside the board. */
+function squareAt({ x, z }: Vector3): number {
+  const file = Math.floor((x - BOARD.x) / BOARD.square + 4);
+  const row = Math.floor((z - BOARD.z) / BOARD.square + 4);
+  return Math.min(file, row) < 0 || Math.max(file, row) > 7 ? -1 : row * 8 + file;
+}
 
 export class Match {
   /** Scene node that holds the figures and the marks. */
@@ -88,8 +96,7 @@ export class Match {
   /** Moves the frame of the keys or the controller by squares, as [right, forward]. It starts at the pawn of the king. */
   steer(right: number, forward: number): void {
     const { cursor } = this;
-    const to = (at: number, by: number): number => Math.max(0, Math.min(7, at + by));
-    this.cursor = cursor < 0 ? 52 : to(cursor >> 3, -forward) * 8 + to(cursor % 8, right);
+    this.cursor = cursor < 0 ? 52 : clamp((cursor >> 3) - forward, 0, 7) * 8 + clamp((cursor % 8) + right, 0, 7);
   }
 
   /** Chooses the piece or the target under the frame. */
@@ -102,22 +109,10 @@ export class Match {
     if (way.y >= 0) return;
     this.cursor = -1;
     // A body hides the squares behind it, so the bodies come first.
-    let square = -1;
-    let nearest = Infinity;
-    for (const piece of this.pieces) {
-      if (piece.burst) continue;
-      const body = piece.at.clone().setY(BOARD.floor + 1.1).sub(from);
-      const along = body.dot(way);
-      const miss = body.addScaledVector(way, -along).length();
-      if (miss > 0.6 || along > nearest) continue;
-      nearest = along;
-      square = piece.square;
-    }
-    const ground = from.clone().addScaledVector(way, (BOARD.floor - from.y) / way.y);
-    const file = Math.floor((ground.x - BOARD.x) / BOARD.square + 4);
-    const row = Math.floor((ground.z - BOARD.z) / BOARD.square + 4);
-    if (square < 0 && file >= 0 && row >= 0 && file < 8 && row < 8) square = row * 8 + file;
-    this.choose(square);
+    const [body] = this.pieces.filter(({ burst }) => !burst)
+      .map(({ square, at }) => ({ square, ...passes(from, way, { x: at.x, y: BOARD.floor + 1.1, z: at.z }) }))
+      .filter(({ miss }) => miss <= 0.6).sort((a, b) => a.along - b.along);
+    this.choose(body?.square ?? squareAt(from.clone().addScaledVector(way, (BOARD.floor - from.y) / way.y)));
   }
 
   /** Chooses the white piece on a square, or moves the chosen piece there. */
@@ -128,20 +123,22 @@ export class Match {
     if (move) this.make(move);
   }
 
-  /** Advances the figures and draws those that can be seen. */
-  step(dt: number, time: number, active: boolean, sees: (p: Vector3, radius: number) => boolean): void {
+  /** Advances the figures, and asks the opponent when it has the move. */
+  step(dt: number, active: boolean): void {
     while (this.acts.length && this.acts[0](dt)) this.acts.shift();
-    if (active && !this.acts.length && this.position.side < 0 && !this.result) this.ask();
-    const shown = sees(new Vector3(BOARD.x, BOARD.floor, BOARD.z), BOARD.square * 6);
-    this.node.visible = shown;
-    if (!shown) return;
-    for (const troop of this.troops.values()) troop.clear();
-    for (const piece of this.pieces) {
-      if (piece.burst) piece.burst += dt;
-      const stride = Math.floor(piece.stride * 3) / 3;
-      this.troops.get(piece.kind * piece.side)!.put(piece.at, piece.heading, { stride, swing: piece.swing, burst: piece.burst }, piece.seed);
-    }
+    for (const piece of this.pieces) if (piece.burst) piece.burst += dt;
     this.pieces = this.pieces.filter((piece) => piece.burst < 1.6);
+    if (active && !this.acts.length && this.position.side < 0 && !this.result) this.ask();
+  }
+
+  /** Draws the figures and the marks, if the board can be seen. */
+  draw(time: number, active: boolean, sees: (p: Vector3, radius: number) => boolean): void {
+    this.node.visible = sees(new Vector3(BOARD.x, BOARD.floor, BOARD.z), BOARD.square * 6);
+    if (!this.node.visible) return;
+    for (const troop of this.troops.values()) troop.clear();
+    for (const { kind, side, at, heading, stride, swing, burst, seed } of this.pieces) {
+      this.troops.get(kind * side)!.put(at, heading, { stride: Math.floor(stride * 3) / 3, swing, burst }, seed);
+    }
     this.mark(active, !this.acts.length && Math.floor(time * 4) % 4 !== 0);
   }
 
@@ -179,33 +176,42 @@ export class Match {
   }
 
   /** Plays a move by the rules and orders the figures to act it out. */
-  private make(move: Move): void {
-    const piece = this.pieces.find((p) => p.square === move.from && !p.burst)!;
-    const victim = move.victim >= 0 ? this.pieces.find((p) => p.square === move.victim && !p.burst)! : null;
-    this.position = play(this.position, move);
+  private make({ from, to, victim, rook, queen }: Move): void {
+    const piece = this.standing(from);
+    const loser = victim < 0 ? null : this.standing(victim);
+    this.position = play(this.position, { from, to, victim, rook, queen });
     this.seen.push(keyOf(this.position));
     this.chosen = -1;
-    const leap = piece.kind === 2;
-    if (victim) {
+    const leap = piece.kind === KNIGHT;
+    if (loser) {
       // The attacker stops in front of the victim and returns to the line after the fight.
-      const gap = victim.at.clone().sub(piece.at).setY(0).normalize().multiplyScalar(1.75);
-      this.acts.push(this.go(piece, victim.at.clone().sub(gap), leap), ...this.duel(piece, victim));
+      const gap = loser.at.clone().sub(piece.at).setY(0).setLength(1.75);
+      this.acts.push(this.go(piece, loser.at.clone().sub(gap), leap), ...this.duel(piece, loser));
     }
-    this.acts.push(this.go(piece, spot(move.to), leap && !victim));
-    piece.square = move.to;
-    if (move.rook) {
-      const rook = this.pieces.find((p) => p.square === move.rook![0])!;
-      this.acts.push(this.go(rook, spot(move.rook[1]), true));
-      rook.square = move.rook[1];
+    this.acts.push(this.go(piece, spot(to), leap && !loser));
+    piece.square = to;
+    if (rook) {
+      const tower = this.standing(rook[0]);
+      this.acts.push(this.go(tower, spot(rook[1]), true));
+      tower.square = rook[1];
     }
     this.acts.push(() => {
-      if (move.queen) piece.kind = QUEEN;
-      this.result = resultOf(this.position, this.seen);
-      // The king of the lost side falls.
-      const loser = this.result === 'white' ? -1 : this.result === 'black' ? 1 : 0;
-      for (const p of this.pieces) if (p.kind === KING && p.side === loser) p.burst = 0.001;
+      if (queen) piece.kind = QUEEN;
+      this.finish();
       return true;
     });
+  }
+
+  /** The piece that stands on a square. */
+  private standing(square: number): Piece {
+    return this.pieces.find((piece) => piece.square === square && !piece.burst)!;
+  }
+
+  /** Looks for the end of the game. The king of the lost side falls. */
+  private finish(): void {
+    this.result = resultOf(this.position, this.seen);
+    const loser = { white: -1, black: 1, draw: 0 }[this.result ?? 'draw'];
+    for (const piece of this.pieces) if (piece.kind === KING && piece.side === loser) piece.burst = 0.001;
   }
 
   /** Walks or leaps to a point, and then looks to the other side again. */

@@ -7,7 +7,7 @@ import { say } from './words';
 
 export function PhotoBar({ game, framed, onFrame, onTake, onDone }: { game: Game; framed: boolean; onFrame: (on: boolean) => void; onTake: () => void; onDone: () => void }) {
   const [, redraw] = useState(0);
-  const { photo } = game;
+  const { photo } = game.eye;
   if (!photo) return null;
   return (
     <section className="alert photo" aria-label={say('Photo mode')}>

@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { Vector3 } from 'three/webgpu';
 import { LOTS, STATIONS, apart, centre, isStreet, toTile } from './city.ts';
 import type { Point } from './city.ts';
 import { Ride } from './ride.ts';
-import { crowd, drive, freeWay, traffic, waitsFor } from './streets.ts';
+import { Streets } from './streets.ts';
 import { STOPS, runsEast, signFoot, signOn } from './stops.ts';
 import { Tour, road } from './tour.ts';
 import type { Stop } from './stops.ts';
@@ -14,9 +15,12 @@ import type { Stop } from './stops.ts';
 const TICK = 1 / 60;
 const free = (): boolean => false;
 
+/** Streets without anybody on them. */
+const EMPTY = { room: (): number => Infinity, taken: free };
+
 /** A tour at its start, and the horse of the player. */
-function start(): { tour: Tour; ride: Ride } {
-  const tour = new Tour();
+function start(streets: ConstructorParameters<typeof Tour>[0] = EMPTY): { tour: Tour; ride: Ride } {
+  const tour = new Tour(streets);
   const ride = new Ride({ ...STATIONS[0], kind: 'horse' });
   tour.lead(ride);
   return { tour, ride };
@@ -44,7 +48,7 @@ test('each place in the city has a way to the first sign, and each sign to the n
 });
 
 test('a player on a street without a way out starts on one that has a way', () => {
-  const tour = new Tour();
+  const tour = new Tour(EMPTY);
   const ride = new Ride({ kind: 'horse', ...centre(6, 3), heading: 0 });
   tour.lead(ride);
   assert.notEqual(toTile(ride.at.z), 3);
@@ -95,7 +99,7 @@ test('the guide leads a player from each place near a sign to the place before i
     for (const { x, y } of near) {
       for (const [dx, dz, heading] of [[0, 0, 0], [1.7, 1.7, 2], [-1.7, -1.7, 4], [3.5, -3.5, 1], [-3.5, 3.5, 5]]) {
         const c = centre(x, y);
-        const tour = new Tour();
+        const tour = new Tour(EMPTY);
         const ride = new Ride({ kind: 'horse', x: c.x + dx, z: c.z + dz, heading });
         tour.number = number;
         tour.lead(ride);
@@ -155,21 +159,19 @@ for (const seed of [1, 2, 3]) {
   test(`the riders touch no car and no person in the traffic of day ${seed}, and never wait for long`, (t) => {
     let dice = seed * 7919;
     t.mock.method(Math, 'random', () => (dice = (dice * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32);
-    const cars = traffic();
-    const people = crowd();
-    const { tour, ride } = start();
-    tour.room = (one) => freeWay(one, cars, people);
+    const streets = new Streets();
+    const { tour, ride } = start(streets);
+    const hero = new Vector3();
     let still = 0;
     until(tour, ride, () => {
-      drive(cars, TICK, ride.at, tour);
-      for (const one of people) one.step(TICK, tour.comers(ride).some((rider) => waitsFor(one, rider)));
+      streets.step(TICK, hero.set(ride.at.x, 0, ride.at.z), ride, tour);
       for (const { at } of [ride, tour.guide]) {
         // A rider in a circle of 0.5 m, a car of 4.6 by 1.9 m and a person in a circle of 0.3 m.
-        for (const car of cars) {
+        for (const car of streets.cars) {
           const [dx, dz, sin, cos] = [at.x - car.at.x, at.z - car.at.z, Math.sin(car.heading), Math.cos(car.heading)];
           assert.ok(Math.abs(dx * sin + dz * cos) > 2.8 || Math.abs(dx * cos - dz * sin) > 1.45, `a car touches a rider before ${tour.stop.id}`);
         }
-        for (const one of people) assert.ok(apart(one.at, at) > 0.8, `a person touches a rider before ${tour.stop.id}`);
+        for (const one of [...streets.citizens, ...streets.pawns]) assert.ok(apart(one.at, at) > 0.8, `a person touches a rider before ${tour.stop.id}`);
       }
       still = tour.here || ride.speed > 0.5 ? 0 : still + TICK;
       assert.ok(still < 6, `the player stands on the way to ${tour.stop.id}`);

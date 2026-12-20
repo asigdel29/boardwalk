@@ -1,5 +1,5 @@
 // Movement of horses and dirt bikes: speed, steering, jumps and landings. It has no graphics, so a test can drive it.
-import { groundHeight, jumpHeight } from './city.ts';
+import { clamp, groundHeight, jumpHeight } from './city.ts';
 import type { Mount, Station } from './city.ts';
 
 /** Orders of the rider: throttle and steering from -1 to 1 (right is positive), and the two special keys. */
@@ -123,7 +123,7 @@ export class Ride {
     }
     at.y += (ground - at.y) * Math.min(1, dt * (slope ? 60 : 18));
     // A steep face behind the lip is a drop and not a slope.
-    this.climb = Math.max(-3, Math.min(11, slope * this.speed));
+    this.climb = clamp(slope * this.speed, -3, 11);
   }
 
   /** Falls, and lands on the ground. */

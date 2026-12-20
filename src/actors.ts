@@ -4,9 +4,8 @@ import { FAIR, KERB, centre } from './city';
 import { P, solid } from './kit';
 import type { Corner, Kit, Triple } from './kit';
 import { around, spokedWheel } from './props';
-import { drive, traffic } from './streets';
+import type { StreetWalker } from './streets';
 import { inkMaterial, instances } from './surface';
-import type { Tour } from './tour';
 
 /** Measures of a car that depend on its type, in metres; the outlines show the side view with the front to +x. */
 type Model = {
@@ -142,7 +141,6 @@ function car(k: Kit, black: boolean, van: boolean): void {
 export class Traffic {
   /** Scene node that holds the car groups. */
   readonly node = new Object3D();
-  readonly cars = traffic();
   /** Four models: white taxi, black taxi, white van, black van. */
   private readonly meshes = [0, 1, 2, 3].map((i) => instances(solid((k) => car(k, i % 2 === 1, i > 1)), 10));
   private readonly matrix = new Matrix4();
@@ -151,11 +149,10 @@ export class Traffic {
     this.node.add(...this.meshes);
   }
 
-  /** Moves the cars, and draws those that `sees` accepts. */
-  step(dt: number, hero: Vector3, tour: Tour, sees: (p: Vector3, radius: number) => boolean): void {
-    drive(this.cars, dt, hero, tour);
+  /** Draws the cars that `sees` accepts. */
+  draw(cars: StreetWalker[], sees: (p: Vector3, radius: number) => boolean): void {
     for (const mesh of this.meshes) mesh.count = 0;
-    this.cars.forEach((car, i) => {
+    cars.forEach((car, i) => {
       if (!sees(car.at, 3)) return;
       const mesh = this.meshes[i % 4];
       mesh.setMatrixAt(mesh.count++, this.matrix.makeRotationY(car.heading).setPosition(car.at));

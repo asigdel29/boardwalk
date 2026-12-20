@@ -1,6 +1,6 @@
 // The city in 3D: turns the lots of the city plan into solids and gives the boxes that block movement.
 import { CHUNK, KERB, LOTS, LOW, RAMP, RAMPS, SIDES, TILE, centre, codeAt, isStreet, rampEnd, tileRandom, toTile } from './city';
-import type { Box, Lot } from './city';
+import type { Lot } from './city';
 import { CIVIC } from './civic';
 import { gantry } from './gantry';
 import { GROUNDS } from './grounds';
@@ -14,9 +14,7 @@ import { PIERS, coast, horizon } from './sea';
 import { STOPS, runsEast, signFoot } from './stops';
 import { POSTERS } from './texts';
 import { TOWN } from './town';
-
-/** Axis-aligned box that stops the walker and the camera. */
-export type Blocker = Box & { height: number };
+import type { Blocker } from './walls';
 
 /** Result of one chunk: the pieces to draw, the blockers, the places where smoke rises as [x, y, z], and the lamps. */
 export type Built = { pieces: Piece[]; blockers: Blocker[]; chimneys: Triple[]; lamps: Lamp[] };
