@@ -51,6 +51,11 @@ export class Ride {
     this.at = { x: station.x, y: groundHeight(station), z: station.z };
   }
 
+  /** Speed in m/s at full throttle. */
+  get top(): number {
+    return NATURE[this.kind].top;
+  }
+
   /** Moves for one step. The caller keeps the ride out of walls through `collide`, which returns true after a push. */
   step(reins: Reins, dt: number, collide: (p: Ride['at']) => boolean): void {
     const nature = NATURE[this.kind];

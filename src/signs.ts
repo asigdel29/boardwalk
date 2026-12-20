@@ -7,13 +7,13 @@ import { typeface } from './typeface';
 const [WIDTH, HEIGHT] = [1024, 2048];
 
 /** Height of one row of text in pixels, with room around the letters. */
-const ROW = 48;
+const ROW = 46;
 
 /** Rows in one of the two columns. */
 const ROWS = Math.floor(HEIGHT / ROW);
 
 /** Part of a row that the letters fill, from the top in pixels. */
-const [TOP, BOTTOM] = [10, 38];
+const [TOP, BOTTOM] = [9, 37];
 
 /** Place of a text in the texture: edges in texture coordinates, and its width divided by its height. */
 type SignArea = { left: number; right: number; top: number; bottom: number; aspect: number };

@@ -46,15 +46,12 @@ void main() {
   ink.rgb = vec3(step((bayer[p.y * 4 + p.x] + .5) / 16., tone));
 }`;
 
-/** Draws the front of the page for a part of the city that is ready, from 0 to 1. */
-function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void {
+/** Draws an empty page with a frame of squares. */
+function frame(pen: OffscreenCanvasRenderingContext2D): void {
   const { width, height } = pen.canvas;
-  const middle = Math.round(width / 2);
-  const narrow = width < 560;
   pen.fillStyle = '#fff';
   pen.fillRect(0, 0, width, height);
   pen.fillStyle = '#000';
-  // A frame of squares.
   const side = 12;
   for (let y = 0; y * side < height; y++) {
     for (let x = 0; x * side < width; x++) {
@@ -65,17 +62,10 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
   pen.strokeStyle = '#000';
   pen.lineWidth = 2;
   pen.strokeRect(31, 31, width - 62, height - 62);
+}
 
-  const write = (text: string, y: number, size: number, x = middle, align: CanvasTextAlign = 'center'): void => {
-    pen.font = `${size}px ChiKareGo2`;
-    pen.textAlign = align;
-    pen.fillText(text, x, Math.round(y));
-  };
-  // The knight stands on a small board and fills the room between the title and the texts.
-  const tall = Math.min(height * 0.34, width * 0.5);
-  const scale = tall / 4.6;
-  const foot = Math.round(height * 0.2 + tall);
-  write('UNTITLED', height * 0.145, narrow ? 64 : 96);
+/** Draws the knight on a small board, for the middle and the foot of the board. */
+function knight(pen: OffscreenCanvasRenderingContext2D, middle: number, foot: number, scale: number): void {
   pen.beginPath();
   for (const [x, y] of HORSE) pen.lineTo(middle + (x - 0.2) * scale, foot - (y - 1) * scale);
   pen.fill();
@@ -85,17 +75,49 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
   pen.arc(middle + 0.45 * scale, foot - 2.95 * scale, scale * 0.14, 0, 7);
   pen.fill();
   pen.fillStyle = '#000';
+}
 
-  write(say('A CITY ON A CHESSBOARD'), foot + 44, narrow ? 16 : 32);
-  const lines = matchMedia('(pointer: coarse)').matches
+/** Draws the front of the page for a part of the city that is ready, from 0 to 1. */
+function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void {
+  const { width, height } = pen.canvas;
+  const middle = Math.round(width / 2);
+  // A phone on its side has no room for the list of the keys.
+  const low = height < 560;
+  const small = low || width < 560;
+  frame(pen);
+  const write = (text: string, y: number, size: number, x = middle, align: CanvasTextAlign = 'center'): void => {
+    pen.font = `${size}px ChiKareGo2`;
+    pen.textAlign = align;
+    // A line of odd width moves by half a pixel, so that its letters stay on whole pixels.
+    const half = align === 'center' ? (Math.round(pen.measureText(text).width) % 2) / 2 : 0;
+    pen.fillText(text, x + half, Math.round(y));
+  };
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const lines = low ? [] : touch
     ? [[say('Stick'), say('walk or steer')], [say('Drag'), say('look around')], [say('Tap'), say('go there, attack, ride')], [say('Jump'), say('fly off a ramp')]]
-    : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess')]];
+    : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess, read a sign')]];
+  const line = small ? 22 : 33;
+  const size = small ? 16 : 32;
+  const title = Math.max(84, height * 0.145);
+  write('UNTITLED', title, small || height < 660 ? 64 : 96);
+  // The knight fills the room between the title and the texts. The buttons need 100 at the lower edge.
+  const top = title + height * 0.055;
+  const texts = 128 + line * 2 + lines.length * 22;
+  const room = Math.min(height * 0.34, width * 0.5, height - 100 - texts - top);
+  const tall = room < 40 ? 0 : room;
+  const foot = Math.round(top + tall);
+  knight(pen, middle, foot, tall / 4.6);
+
+  write(say('A CITY ON A CHESSBOARD'), foot + 44, size);
+  write(say('by Anu Sigdel, founding engineer at Lora'), foot + 46 + line, size);
+  write(say('leads engineering, and still writes code'), foot + 46 + line * 2, size);
+  const keys = foot + 80 + line * 2;
   lines.forEach(([key, text], i) => {
-    write(key, foot + 82 + i * 22, 16, middle - 28, 'right');
-    write(text, foot + 82 + i * 22, 16, middle - 8, 'left');
+    write(key, keys + i * 22, 16, middle - 28, 'right');
+    write(text, keys + i * 22, 16, middle - 8, 'left');
   });
   // One square of the bar turns black for each part that is ready.
-  const bar = foot + 82 + lines.length * 22 + 8;
+  const bar = keys + lines.length * 22 + 8;
   const squares = 16;
   for (let i = 0; i < squares; i++) {
     const x = middle - (squares / 2) * 14 + i * 14;
@@ -187,7 +209,7 @@ export const blockFor = (rows: number): number => Math.max(1, Math.round((innerH
 /** Rows of the fine picture, which the paper also has. */
 export const FINE = 900;
 
-/** The page in front of the city, with a button for those who do not tear it. */
+/** The page in front of the city, with a button for those who do not tear it, and a link for those who only want to read. */
 export class Paper {
   /** Ends when the page is gone. */
   readonly opened: Promise<void>;
@@ -207,7 +229,10 @@ export class Paper {
     this.box.ariaLabel = say('Untitled, a city on a chessboard');
     this.button.type = 'button';
     this.button.onclick = () => { if (this.part === 1) this.open(); };
-    this.box.append(this.button);
+    const skip = Object.assign(document.createElement('a'), { href: '/about', textContent: say('Skip the game') });
+    const row = document.createElement('p');
+    row.append(this.button, skip);
+    this.box.append(row);
     document.body.append(this.box);
     this.ready = 0;
     this.button.focus();

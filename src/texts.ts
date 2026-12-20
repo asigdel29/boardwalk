@@ -1,6 +1,7 @@
 // Every text that a sign in the city can show. The page and its workers draw them in this order, so both get one layout.
 import { LOTS, tileRandom } from './city';
 import type { Lot } from './city';
+import { STOPS, signText } from './tour';
 
 /** Names over the shop doors, in map order. */
 export const SHOP_NAMES = [
@@ -30,6 +31,6 @@ export const ALL_TEXTS: string[] = [...new Set([
   'RANK & FILE UNIVERSITY', 'CASTLE POWER', 'THE GRAND EXCHANGE', 'CITY HALL', 'MUSEUM OF CAPTURED PIECES', 'ENDGAME THEATRE', 'CHESS CLUB',
   "ANU'S GARAGE", 'CASTLING AIR', 'FUN FAIR', 'THE ARENA', 'GRAND BOARD STEEL', 'ROYAL LODGE', 'MOUNT CAISSA', 'ROOK TOWER', 'PAWN & PARTNERS',
   'DIRT MILE', 'THE SQUARE', 'RIDES',
-  ...SHOP_NAMES, ...STREET_NAMES, ...WORKS_NAMES, ...POSTERS,
+  ...SHOP_NAMES, ...STREET_NAMES, ...WORKS_NAMES, ...POSTERS, ...STOPS.map(({ id }) => signText(id)),
   ...LOTS.filter((lot) => lot.code === '*').map(statueText),
 ])];

@@ -9,7 +9,7 @@ const TILE_PIXELS = 10;
 export const PLAN = { width: COLS * TILE_PIXELS, height: DEPTH * TILE_PIXELS };
 
 /** Marks on the map: the thing, its place, and for the player the direction in radians. */
-export type Mark = { kind: 'you' | 'pawn' | 'ride' | 'guest' | 'lost' | 'found'; at: Point; heading?: number };
+export type Mark = { kind: 'you' | 'pawn' | 'ride' | 'guest' | 'lost' | 'found' | 'sign'; at: Point; heading?: number };
 
 /** Shape of each mark around its middle, in pixels: the outline, and whether it is full. */
 const SHAPES: Record<Mark['kind'], { points: [number, number][]; full: boolean }> = {
@@ -18,6 +18,7 @@ const SHAPES: Record<Mark['kind'], { points: [number, number][]; full: boolean }
   ride: { points: [[0, -6], [6, 0], [0, 6], [-6, 0]], full: false },
   guest: { points: [[-5, -5], [5, -5], [5, 5], [-5, 5]], full: false },
   lost: { points: [], full: false },
+  sign: { points: [[-8, -7], [8, -7], [8, 1], [1, 1], [1, 7], [-1, 7], [-1, 1], [-8, 1]], full: true },
   found: { points: [[-5, 0], [-2, 4], [6, -5], [-2, 0]], full: true },
 };
 

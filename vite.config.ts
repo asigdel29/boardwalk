@@ -25,13 +25,14 @@ export default defineConfig({
   plugins: [early, world],
   // The error log also needs the version of a build on Vercel.
   envPrefix: ['VITE_', 'VERCEL_GIT_COMMIT_SHA'],
-  build: { target: 'esnext', assetsInlineLimit: 0 },
+  build: { target: 'esnext', assetsInlineLimit: 0, rolldownOptions: { input: ['index.html', 'about.html'] } },
   // The source files of three let the build leave out more of the library than the large files of the package do.
   resolve: {
     alias: [
       { find: /^three$/, replacement: 'three/src/Three.Core.js' },
       { find: /^three\/webgpu$/, replacement: 'three/src/Three.WebGPU.js' },
       { find: /^three\/tsl$/, replacement: 'three/src/Three.TSL.js' },
+      { find: './XRManager.js', replacement: `${import.meta.dirname}/src/noHeadset.ts` },
     ],
   },
 });

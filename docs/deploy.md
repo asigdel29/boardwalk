@@ -59,6 +59,7 @@ Use this procedure when a part has a fault and a new release is too slow.
 | `pad` | The controller. |
 | `players` | The connection with other players. |
 | `heat` | The time on tiles, and the places of clicks. |
+| `tour` | The guide. The signs stay, and the player can read them. |
 
 To test a switch on one page, add it to the address: `?flags=-music,-photo`.
 

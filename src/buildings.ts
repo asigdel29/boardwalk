@@ -1,6 +1,7 @@
 // The city in 3D: turns the lots of the city plan into solids and gives the boxes that block movement.
 import { CHUNK, COLS, DEPTH, KERB, LOTS, LOW, RAMP, RAMPS, SIDES, TILE, centre, codeAt, isStreet, rampEnd, rampHeight, tileRandom, toTile } from './city';
 import type { Box, Lot } from './city';
+import { gantry } from './gantry';
 import { Kit, P } from './kit';
 import type { Corner, Lamp, Piece, Triple } from './kit';
 import { PLACES, billboard } from './places';
@@ -10,6 +11,7 @@ import {
   hydrant, lamp, lawn, pediment, pickets, postbox, railing, roof, roofPlant, roofTank, topiary, trafficLight, tree, walls, win,
 } from './props';
 import type { Builder, Footprint, Random } from './props';
+import { STOPS, runsEast, signFoot } from './tour';
 
 /** Axis-aligned box that stops the walker and the camera. */
 export type Blocker = Box & { height: number };
@@ -1305,6 +1307,14 @@ function ramp(k: Kit): void {
   k.box([0, 0.3, length], [width, 0.5, 0.06], P.checker, 1);
 }
 
+/** Puts the signs of the tour over the streets of a chunk. */
+function signs(k: Kit, mine: (x: number, y: number) => boolean): void {
+  for (const stop of STOPS.filter(({ x, y }) => mine(x, y))) {
+    const foot = signFoot(stop);
+    k.place(foot.x, 0, foot.z, Number(runsEast(stop)), () => gantry(k, stop.id));
+  }
+}
+
 /** Builds the lots with their first tile in one chunk; cx and cy count chunks from the north-west corner. */
 export function buildChunk(cx: number, cy: number): Built {
   const k = new Kit();
@@ -1348,6 +1358,7 @@ export function buildChunk(cx: number, cy: number): Built {
     if (y % 4 === 1 && isStreet(x + 1, y)) k.place(c.x + 3, KERB, c.z, 1, () => billboard(k, text, y % 8 === 1));
     if (x % 3 === 1 && isStreet(x, y - 1)) k.place(c.x, KERB, c.z - 3, 2, () => billboard(k, text, x % 2 === 0));
   }
+  signs(k, mine);
   for (const at of RAMPS) {
     if (!mine(toTile(at.x), toTile(at.z))) continue;
     k.place(at.x, 0, at.z, at.turns, () => ramp(k));

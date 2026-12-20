@@ -8,7 +8,7 @@ import { say } from './words';
 import type { Text } from './words/text';
 
 /** Window with a title, a content, and one button that closes it. The options stand at the side, and the map is large. */
-export function Dialog({ title, done, onDone, kind = '', children }: { title: string; done: string; onDone: () => void; kind?: 'options' | 'map' | ''; children: ReactNode }) {
+export function Dialog({ title, done, onDone, kind = '', children }: { title: string; done: string; onDone: () => void; kind?: 'options' | 'map' | 'sign' | ''; children: ReactNode }) {
   const id = useId();
   return (
     <dialog open className={`alert ${kind}`} aria-labelledby={id}>
@@ -24,11 +24,11 @@ function guide({ keys, feel: { pad } }: Game, hand: Hud['hand']): [string, Text]
   const name = (action: Action): string => keys.name(action);
   const [walk, run, strike, use, more] = hand === 'pad'
     ? [say('Left stick'), say('Press it'), pad.name(PAD.south), pad.name(PAD.west), pad.name(PAD.north)]
-    : [keys.walk, name('run'), name('strike'), name('use'), (['photo', 'map', 'iso', 'pixels', 'sound', 'music'] as const).map(name).join(', ')];
+    : [keys.walk, name('run'), name('strike'), name('use'), (['tour', 'photo', 'map', 'iso', 'pixels', 'sound', 'music'] as const).map(name).join(', ')];
   return [
-    [walk, 'walk or steer'], [run, 'run, gallop, wheelie'], [strike, 'sword, or jump on a ride'], [use, 'ride, get off, play chess'],
-    [more, hand === 'pad' ? 'isometric view' : 'photo, map, isometric view, big pixels, sound, music'],
-    ...(hand === 'pad' ? [[say('Left trigger, right trigger'), 'brake, gas'], [say('Back'), 'map'], [say('Left bumper'), 'photo']] as [string, Text][] : []),
+    [walk, 'walk or steer'], [run, 'run, gallop, wheelie'], [strike, 'sword, or jump on a ride'], [use, 'ride, get off, play chess, read a sign'],
+    [more, hand === 'pad' ? 'isometric view' : 'tour, photo, map, isometric view, big pixels, sound, music'],
+    ...(hand === 'pad' ? [[say('Left trigger, right trigger'), 'brake, gas'], [say('Back'), 'map'], [say('Left bumper'), 'photo'], [say('Right bumper'), 'tour']] as [string, Text][] : []),
   ];
 }
 

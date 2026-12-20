@@ -9,7 +9,7 @@ import type { Text } from './words/text';
 /** Names of the actions. */
 const NAMES: Record<Action, Text> = {
   forward: 'Walk forward', back: 'Walk back', left: 'Walk left', right: 'Walk right', run: 'Run, gallop, wheelie', strike: 'Sword, or jump',
-  use: 'Ride, get off, chess', iso: 'Isometric view', pixels: 'Big pixels', photo: 'Photo mode', map: 'Map', sound: 'Sound', music: 'Music',
+  use: 'Ride, get off, chess, read', iso: 'Isometric view', pixels: 'Big pixels', photo: 'Photo mode', map: 'Map', tour: 'Guided tour', sound: 'Sound', music: 'Music',
 };
 
 /** Table of the actions. A press on a key name waits for the new key. */
