@@ -281,12 +281,9 @@ function App({ paper }: { paper: Paper }) {
   };
   game.onRead = setOpen;
   const { keys } = game.hands;
-  const commands = [
-    { name: say('Isometric view'), key: keys.name('iso'), on: iso, run: orders.iso! },
-    { name: say('Big pixels'), key: keys.name('pixels'), on: !fine, run: orders.pixels! },
-    ...(on('photo') ? [{ name: say('Photo mode'), key: keys.name('photo'), on: hud.photo, run: orders.photo! }] : []),
-    { name: say('Map'), key: keys.name('map'), on: open === 'map', run: orders.map! },
-  ];
+  const commands = ([
+    ['iso', say('Isometric view'), iso], ['pixels', say('Big pixels'), !fine], ['photo', say('Photo mode'), hud.photo], ['map', say('Map'), open === 'map'],
+  ] as const).filter(([order]) => allowed(order, false)).map(([order, name, on]) => ({ name, key: keys.name(order), on, run: orders[order]! }));
   return (
     <>
       {!hud.photo && <Menu hud={hud} view={commands} open={open} onOpen={(page) => setOpen(open === page ? null : page)} />}
