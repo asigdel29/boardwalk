@@ -5,7 +5,7 @@ import test from 'node:test';
 import { LOTS, STATIONS, apart, centre, isStreet, toTile } from './city.ts';
 import type { Point } from './city.ts';
 import { Ride } from './ride.ts';
-import { STOPS, Tour, road, signFoot } from './tour.ts';
+import { STOPS, Tour, road, runsEast, signFoot, signOn } from './tour.ts';
 import type { Stop } from './tour.ts';
 
 const TICK = 1 / 60;
@@ -99,6 +99,18 @@ test('a ride that cannot move starts again from the middle of the street', () =>
     ride.speed = 0;
   }
   assert.ok(apart(ride.at, centre(toTile(x), toTile(z))) < 0.1);
+});
+
+test('a tap meets the board of a sign, and not the street under it, the house before it or the sign behind it', () => {
+  for (const stop of STOPS) {
+    const foot = signFoot(stop);
+    const back = runsEast(stop) ? { x: 20, z: 0 } : { x: 0, z: 20 };
+    const from = { x: foot.x + back.x, y: 3, z: foot.z + back.z };
+    const aim = (height: number): { x: number; y: number; z: number } => ({ x: -back.x / 20, y: (height - 3) / 20, z: -back.z / 20 });
+    assert.equal(signOn(from, aim(5.6), 4000), stop.id);
+    assert.equal(signOn(from, aim(1.4), 22), null);
+    assert.equal(signOn(from, aim(5.6), 15), null);
+  }
 });
 
 test('each sign has a section on the page about the maker, with a title, a text and letters of the typeface', () => {

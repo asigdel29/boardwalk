@@ -30,6 +30,28 @@ export function signFoot(stop: Stop): Point {
   return runsEast(stop) ? { x: x + TILE / 2, z } : { x, z: z + TILE / 2 };
 }
 
+/** Half the width of a board in metres, and the heights of its lower edge and of the top of its emblem. */
+const BOARD = { half: 3.8, low: 4.5, high: 8.8 };
+
+/** Place or direction in space. */
+type Space = Point & { y: number };
+
+/** The nearest sign that a ray meets before a distance. */
+export function signOn(from: Space, way: Space, reach: number): SignId | null {
+  let found: SignId | null = null;
+  for (const stop of STOPS) {
+    const foot = signFoot(stop);
+    const [across, along] = runsEast(stop) ? (['z', 'x'] as const) : (['x', 'z'] as const);
+    const far = (foot[along] - from[along]) / way[along];
+    const height = from.y + way.y * far;
+    const aside = Math.abs(from[across] + way[across] * far - foot[across]);
+    if (!(far > 0 && far < reach && aside < BOARD.half && height > BOARD.low && height < BOARD.high)) continue;
+    reach = far;
+    found = stop.id;
+  }
+  return found;
+}
+
 /** Speed of the guide in m/s, and the braking of both riders in m/s². */
 const PACE = 9;
 const BRAKES = 3;

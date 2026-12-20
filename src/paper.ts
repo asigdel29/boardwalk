@@ -100,10 +100,10 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
   const size = small ? 16 : 32;
   const title = Math.max(84, height * 0.145);
   write('UNTITLED', title, small || height < 660 ? 64 : 96);
-  // The knight fills the room between the title and the texts. The buttons need 100 at the lower edge.
+  // The knight fills the room between the title and the texts. The buttons need 100 pixels of the page at the lower edge.
   const top = title + height * 0.055;
   const texts = 128 + line * 3 + lines.length * 22;
-  const room = Math.min(height * 0.34, width * 0.5, height - 100 - texts - top);
+  const room = Math.min(height * 0.34, width * 0.5, height - (100 * height) / innerHeight - texts - top);
   const tall = room < 40 ? 0 : room;
   const foot = Math.round(tall ? top + tall : title);
   knight(pen, middle, foot, tall / 4.6);

@@ -21,7 +21,7 @@ import { Ride } from './ride';
 import type { Reins } from './ride';
 import { Sky } from './sky';
 import { recall, remember } from './store';
-import { STOPS, Tour, signFoot } from './tour';
+import { STOPS, Tour, signFoot, signOn } from './tour';
 import type { SignId } from './tour';
 import { say } from './words';
 
@@ -51,10 +51,8 @@ const BUTTONS: Partial<Record<number, Order>> = {
   [PAD.up]: 'forward', [PAD.down]: 'back', [PAD.left]: 'left', [PAD.right]: 'right',
 };
 
-/** Metres at which a player on foot can read a sign of the tour, and at which a tap on one counts; and the height of its middle. */
+/** Metres at which a player on foot can read a sign of the tour. */
 const SIGHT = 12;
-const FAR_SIGHT = 90;
-const SIGN_HEIGHT = 5.6;
 
 /** Metres at which the player gets on a horse for the tour. A horse that is farther away comes to the player. */
 const CALL = 10;
@@ -140,21 +138,6 @@ const forwardMost = (...sticks: { y: number }[]): boolean => sticks.some(({ y })
 /** Hour of the day as a clock shows it, in steps of ten minutes. */
 const clockText = (hour: number): string => `${Math.floor(hour)}:${Math.floor((hour % 1) * 6)}0`;
 
-/** Test of a tap: true for each thing that the ray meets nearer to its middle than the things before, up to a wall at a distance. */
-function aimer(from: Vector3, way: Vector3, fov: number, wall: number): (p: Point, height: number, size: number) => boolean {
-  // A finger covers about a twentieth of the screen, so the target grows with distance.
-  const finger = Math.tan((fov * Math.PI) / 360) * 0.1;
-  let nearest = Infinity;
-  return (p, height, size) => {
-    const body = new Vector3(p.x, height, p.z).sub(from);
-    const along = body.dot(way);
-    const miss = body.addScaledVector(way, -along).length();
-    if (along < 0 || along > wall + 3 || miss > Math.min(nearest, size + along * finger)) return false;
-    nearest = miss;
-    return true;
-  };
-}
-
 /** Everything that changes from frame to frame and must not cause a React render. */
 export class Game {
   readonly hero = new Vector3();
@@ -183,8 +166,9 @@ export class Game {
   onOrder: (order: Order) => void = () => {};
   /** Hears the name of a sign that the player wants to read. */
   onRead: (id: SignId) => void = () => {};
-  /** The guided tour. */
+  /** The guided tour, and true after the player has let the reins go since its start. Only then a new order to steer ends the tour. */
   readonly tour = new Tour();
+  private loose = false;
   /** Touch stick: right and forward, from -1 to 1. */
   readonly stick = { x: 0, y: 0 };
   /** Orders that wait for the next frame, or for the end of the blow that is under way. */
@@ -229,10 +213,7 @@ export class Game {
     this.heading = this.yaw;
     this.match.onHit = (at) => this.feel.hit(at);
     this.sky.onFlash = (distance) => this.feel.space.thunder(distance);
-    this.tour.onEnd = () => {
-      remember('toured', true);
-      this.tell(say('That was the tour. The city is yours'));
-    };
+    this.tour.onEnd = () => this.tell(say('That was the tour. The city is yours'));
     this.restart();
   }
 
@@ -285,7 +266,9 @@ export class Game {
 
   /** Lets the guide meet a player who is here for the first time. The guide waits for an order if the player wants less motion or starts at a chosen place. */
   welcome(): void {
-    if (!recall('toured', false) && !CALM.matches && !location.search.includes('at=')) this.toggleTour();
+    if (recall('toured', false) || CALM.matches || location.search.includes('at=')) return;
+    remember('toured', true);
+    this.toggleTour();
   }
 
   /** Starts the tour or goes on with it, on a horse or on the ride of the player. During the tour, it gives the reins back. */
@@ -293,7 +276,6 @@ export class Game {
     const { tour } = this;
     if (tour.on) {
       tour.pause();
-      remember('toured', true);
       this.tell(say('The reins are yours'));
       return;
     }
@@ -306,6 +288,7 @@ export class Game {
       this.mount(horse);
     }
     tour.lead(this.ride!);
+    this.loose = false;
   }
 
   /** Goes on to the next sign before the guide does. */
@@ -598,8 +581,10 @@ export class Game {
     const caster = new Raycaster();
     caster.setFromCamera(point, camera);
     const { ray } = caster;
+    const sign = signOn(ray.origin, ray.direction, this.city.castRay(ray.origin, ray.direction, 4000));
     if (this.playing) this.match.tap(ray.origin, ray.direction);
-    else if (!this.readSign(ray.origin, ray.direction, camera.fov) && !this.ride) this.tap(ray.origin, ray.direction, camera.fov);
+    else if (sign) this.onRead(sign);
+    else if (!this.ride) this.tap(ray.origin, ray.direction, camera.fov);
   }
 
   /** Movement orders from the keys, the stick and the controller, as right and forward. */
@@ -685,7 +670,8 @@ export class Game {
     const gas = Math.max(-1, Math.min(1, forward + this.feel.pad.gas));
     // The end of a stick makes a horse gallop, but it lifts no wheel of a bike.
     const boost = this.held.has('run') || this.feel.pad.holds(PAD.leftStick) || (ride.kind === 'horse' && forwardMost(this.stick, this.feel.pad.move));
-    if (this.tour.on && (gas || steer)) this.toggleTour();
+    if (!gas && !steer) this.loose = true;
+    else if (this.tour.on && this.loose) this.toggleTour();
     return this.tour.on ? { ...this.tour.step(ride, dt, covered()), hop: this.hop } : { gas, steer, hop: this.hop, boost };
   }
 
@@ -844,22 +830,23 @@ export class Game {
     if (!this.playing && !this.ride) this.send(nearestFree(point));
   }
 
-  /** Opens the sign that a tap ray meets, also from a ride. Returns false without a sign there. */
-  private readSign(from: Vector3, way: Vector3, fov: number): boolean {
-    const aimsAt = aimer(from, way, fov, this.city.castRay(from, way, 4000));
-    const near = STOPS.filter((stop) => apart(signFoot(stop), this.hero) < FAR_SIGHT);
-    const sign = near.filter((stop) => aimsAt(signFoot(stop), SIGN_HEIGHT, 2.4)).at(-1);
-    if (sign) this.onRead(sign.id);
-    return Boolean(sign);
-  }
-
   /** Sends the hero to the square, the ride or the black pawn that a tap ray meets. */
   private tap(from: Vector3, way: Vector3, fov: number): void {
     const toGround = way.y < 0 ? (0.1 - from.y) / way.y : Infinity;
     const reach = Math.min(toGround, 4000);
     const hit = this.city.castRay(from, way, reach);
     this.target = null;
-    const aimsAt = aimer(from, way, fov, hit);
+    // A finger covers about a twentieth of the screen, so the target grows with distance.
+    const finger = Math.tan((fov * Math.PI) / 360) * 0.1;
+    let nearest = Infinity;
+    const aimsAt = (p: { x: number; z: number }, height: number, size: number): boolean => {
+      const body = new Vector3(p.x, height, p.z).sub(from);
+      const along = body.dot(way);
+      const miss = body.addScaledVector(way, -along).length();
+      if (along < 0 || along > hit + 3 || miss > Math.min(nearest, size + along * finger)) return false;
+      nearest = miss;
+      return true;
+    };
     for (const rival of this.rivals) if (!rival.burst && aimsAt(rival.walker.at, 1.4, 1)) this.target = rival;
     for (const ride of this.rides) if (aimsAt(ride.at, 1, 1)) this.target = ride;
     if (this.target instanceof Ride) this.send(this.target.at, this.target);
