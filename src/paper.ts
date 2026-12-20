@@ -77,6 +77,12 @@ function knight(pen: OffscreenCanvasRenderingContext2D, middle: number, foot: nu
   pen.fillStyle = '#000';
 }
 
+/** Height of the letters of the title. With letters of 64 pixels, the title and the frame need 382 pixels. */
+function titleSize(width: number, height: number): number {
+  if (width < 382) return 48;
+  return width < 560 || height < 660 ? 64 : 96;
+}
+
 /** Draws the front of the page for a part of the city that is ready, from 0 to 1. */
 function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void {
   const { width, height } = pen.canvas;
@@ -99,8 +105,7 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
   const line = small ? 22 : 33;
   const size = small ? 16 : 32;
   const title = Math.max(84, height * 0.145);
-  // With letters of 64 pixels, the title and the frame need 382 pixels.
-  write('BOARDWALK', title, width < 382 ? 48 : small || height < 660 ? 64 : 96);
+  write('BOARDWALK', title, titleSize(width, height));
   // The knight fills the room between the title and the texts. The buttons need 100 pixels of the page at the lower edge.
   const top = title + height * 0.055;
   const texts = 128 + line * 3 + lines.length * 22;
