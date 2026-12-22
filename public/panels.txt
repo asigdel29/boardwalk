@@ -1,0 +1,77 @@
+<!-- City sign content, kept independent of the short about page. Parsed as HTML by SignPage. -->
+<main>
+  <section id="anu-sigdel">
+    <h1>Anu Sigdel</h1>
+    <p>hi, i'm anu. i lead engineering work, and i still write the code. this city is how i show it.</p>
+    <p>i'm the founding engineer at lora. i build across web, mobile, ai and infra. before that: it consultancy, then vr, then ai b2b saas. my background is cognitive science, computer science and biomedical health informatics.</p>
+    <p>the hands-on part: over a few weekends i had a loop of agents port our ios app to android, on a base m2 mac with 8 gb of ram. it wasn't on the roadmap, nobody assigned it.</p>
+    <p><a href="https://github.com/asigdel29">github</a> <a href="https://www.linkedin.com/in/asigdel/">linkedin</a> <a href="https://sigdel29.substack.com">writing</a> <a href="https://sigdel29.substack.com/p/agentic-loops-and-graphs">the android story</a></p>
+  </section>
+  <section id="how-i-lead">
+    <h2>How I lead</h2>
+    <p>a guide is a suggestion. a check is a law. so a correction becomes a check.</p>
+    <ul>
+      <li>ownership: a job has an owner, a clear next decision, and proof that the result works.</li>
+      <li>finish lines: define finished before starting. a stop list matters as much as a todo list.</li>
+      <li>evidence: "feels faster" is not a measurement. if the code needs an apology, it isn't done.</li>
+      <li>staffing: you don't hire a principal engineer to rename a variable, and you don't let the intern merge to main.</li>
+      <li>people: building got easy. judgment is the hard part, so a person owns the merge.</li>
+    </ul>
+    <p>outside work: my friends and i hosted a world models hackathon, and i judge hackathons.</p>
+    <p><a href="https://sigdel29.substack.com/p/attention-doesnt-scale-with-code">on attention</a> <a href="https://sigdel29.substack.com/p/the-most-essential-role-in-a-tech">on judgment</a> <a href="https://sigdel29.substack.com/p/agile-as-we-know-it-is-changing">on agile</a></p>
+  </section>
+  <section id="software-factory">
+    <h2>Software factory</h2>
+    <p>it takes one ticket to one pull request that is ready to merge, and a person merges it.</p>
+    <p>four roles, sized like a staffing plan. four rules. a set of checks that enforce them. never raise a limit to make a failed build pass.</p>
+    <p>this city uses the same idea: each change passes a gate, shows evidence, and waits for a person. slopgate is the part that measures how a change degrades the code, and stops it in ci.</p>
+    <p><a href="https://sigdel29.substack.com/p/wtf-is-a-software-factory">wtf is a software factory?</a> <a href="https://github.com/asigdel29/slopgate">slopgate</a> <a href="https://github.com/asigdel29/boardwalk/tree/main/factory">the factory of this city</a></p>
+  </section>
+  <section id="open-source">
+    <h2>Open source</h2>
+    <p>i send fixes upstream: supabase, nous research, omarchy.</p>
+    <ul>
+      <li>supabase, merged: <a href="https://github.com/supabase/supabase/pull/55309">signed-in requests with a lower-case bearer token no longer run as anonymous</a> on the self-hosted gateway.</li>
+      <li>supabase, in review: <a href="https://github.com/supabase/supabase-js/pull/3110">a missing region in the client types</a>, and <a href="https://github.com/supabase/supabase/pull/55534">what an unknown region does</a> in the docs.</li>
+      <li>nous research, in review: <a href="https://github.com/NousResearch/hermes-agent/pull/168325">the first turn of a hermes agent editor session reuses the servers that it already found</a>.</li>
+      <li>omarchy, in review: <a href="https://github.com/omacom/omarchy/pull/22913">dead shell instances leave the runtime folder</a>, and <a href="https://github.com/omacom/omarchy/pull/23133">a network test waits for its log</a>.</li>
+    </ul>
+    <p>state of december 2026. <a href="https://github.com/search?q=author%3Aasigdel29+type%3Apr+-user%3Aasigdel29&amp;type=pullrequests">all pull requests</a></p>
+  </section>
+  <section id="kathmandu">
+    <h2>Kathmandu</h2>
+    <p>the whole kathmandu valley as a paper model. made completely with local open-weight models, on my own mac.</p>
+    <p>i'm from nepal. you can walk, drive, sail and fly through 1,530 tiles of 800 m each, with traffic, live weather and a tour of the landmarks. it runs in the browser.</p>
+    <p><a href="https://kathmandu-9av.pages.dev">visit the valley</a> <a href="https://github.com/asigdel29/kathmandu">code</a></p>
+  </section>
+  <section id="tiered-kv-cache">
+    <h2>Tiered KV cache</h2>
+    <p>the kv cache is the real bottleneck for long context. this one spills to slower tiers under a fixed budget.</p>
+    <p>zig core, python binding. a page keeps its handle when it moves, and a page from disk must match its sha-256 digest. today the gpu tier is a buffer in host memory. real gpu transfers are next.</p>
+    <p><a href="https://github.com/asigdel29/tiered-kv-cache">code</a> <a href="https://sigdel29.substack.com/p/how-to-sooth-your-gpu">how to sooth your gpu!</a></p>
+  </section>
+  <section id="triton-kernel-optimizer">
+    <h2>Triton kernel optimizer</h2>
+    <p>causal attention and residual rmsnorm, written down to the kernel, for a cpu or an nvidia gpu.</p>
+    <p>an online softmax works through past tokens without a square score matrix. there are zig kernels for the cpu, triton kernels for the gpu, and a pytorch reference that keeps both honest.</p>
+    <p><a href="https://github.com/asigdel29/triton-kernel-optimizer">code</a> <a href="https://sigdel29.substack.com/p/intro-to-inference-engineering">intro to inference engineering</a></p>
+  </section>
+  <section id="homecrew">
+    <h2>Homecrew</h2>
+    <p>a package manager for agent skills. one command puts the same skill into every coding tool on a mac.</p>
+    <p>written in rust. you type "crew install". it copies files, runs no script of a stranger, and changes no file that it did not make.</p>
+    <p><a href="https://github.com/asigdel29/homecrew">code</a></p>
+  </section>
+  <section id="robot-dog">
+    <h2>Robot dog</h2>
+    <p>a toy dog with 19 remote buttons gets a voice and an agent.</p>
+    <p>one daemon for each concern, a deadman on continuous motion, and a start-up that never moves the dog. it works against a simulated toy today. the firmware for the real one is next.</p>
+    <p><a href="https://github.com/asigdel29/robot-dog">code</a></p>
+  </section>
+  <section id="say-hello">
+    <h2>Say hello</h2>
+    <p>that was the tour. the city is yours now: ride, jump, play chess, take the black pawns.</p>
+    <p>and if you build things, or lead people who do, write to me.</p>
+    <p><a href="https://www.linkedin.com/in/asigdel/">linkedin</a> <a href="https://x.com/sigdel29">x</a> <a href="https://github.com/asigdel29">github</a> <a href="https://sigdel29.substack.com">writing</a></p>
+  </section>
+</main>

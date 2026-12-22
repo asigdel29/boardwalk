@@ -3,7 +3,7 @@
 import { HORSE } from './horse';
 import { Sheet } from './sheet';
 import { typeface } from './typeface';
-import { say } from './words';
+import { INTRO, say } from './words';
 
 /** Cells of the paper across the window, if each one has at least 22 pixels. */
 const CELLS = 34;
@@ -93,6 +93,19 @@ const controls = (): string[][] => (matchMedia('(pointer: coarse)').matches
   ? [[say('Stick'), say('walk or steer')], [say('Drag'), say('look around')], [say('Tap'), say('go there, attack, ride')], [say('Jump'), say('fly off a ramp')]]
   : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess, read a sign')]]);
 
+/** Wraps the approved introduction inside the paper frame without changing its words. */
+function introLines(pen: OffscreenCanvasRenderingContext2D, width: number, size: number): string[] {
+  pen.font = `${size}px ChiKareGo2`;
+  const lines = [''];
+  for (const word of INTRO.split(' ')) {
+    const last = lines.length - 1;
+    const next = lines[last] ? `${lines[last]} ${word}` : word;
+    if (lines[last] && pen.measureText(next).width > width - 80) lines.push(word);
+    else lines[last] = next;
+  }
+  return lines;
+}
+
 /** Draws a row of squares. One of them turns black for each part of the city that is ready. */
 function drawBar(pen: OffscreenCanvasRenderingContext2D, middle: number, top: number, ready: number): void {
   for (let i = 0; i < SQUARES; i++) {
@@ -120,21 +133,20 @@ function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void 
   const lines = low ? [] : controls();
   const line = small ? 22 : 33;
   const size = small ? 16 : 32;
+  const intro = introLines(pen, width, size);
   const title = Math.max(84, height * 0.145);
   write('BOARDWALK', title, titleSize(width, height));
   // The knight fills the room between the title and the texts. The buttons need 100 pixels of the page at the lower edge.
   const top = title + height * 0.055;
-  const texts = 128 + line * 3 + lines.length * 22;
+  const texts = 128 + line * intro.length + lines.length * 22;
   const room = Math.min(height * 0.34, width * 0.5, height - (100 * height) / innerHeight - texts - top);
   const tall = room < 40 ? 0 : room;
   const foot = Math.round(tall ? top + tall : title);
   knight(pen, middle, foot, tall / 4.6);
 
   write(say('A CITY ON A CHESSBOARD'), foot + 44, size);
-  write(say('by Anu Sigdel'), foot + 46 + line, size);
-  write(say('founding engineer at Lora'), foot + 46 + line * 2, size);
-  write(say('engineering leader who still ships'), foot + 46 + line * 3, size);
-  const keys = foot + 80 + line * 3;
+  intro.forEach((text, i) => write(text, foot + 46 + line * (i + 1), size));
+  const keys = foot + 80 + line * intro.length;
   lines.forEach(([key, text], i) => {
     write(key, keys + i * 22, 16, middle - 28, 'right');
     write(text, keys + i * 22, 16, middle - 8, 'left');
