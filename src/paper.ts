@@ -1,5 +1,6 @@
 // The loading screen: a printed page that covers the city, and that the player tears open.
 // It needs no library, so that it hangs while the city is still on its way.
+import type { CoverCopy } from './coverCopy';
 import { HORSE } from './horse';
 import { Sheet } from './sheet';
 import { typeface } from './typeface';
@@ -88,10 +89,54 @@ function titleSize(width: number, height: number): number {
 /** Squares in the bar of the page. */
 const SQUARES = 16;
 
-/** The controls, as pairs of a key and what it does. */
-const controls = (): string[][] => (matchMedia('(pointer: coarse)').matches
-  ? [[say('Stick'), say('walk or steer')], [say('Drag'), say('look around')], [say('Tap'), say('go there, attack, ride')], [say('Jump'), say('fly off a ramp')]]
-  : [['W A S D', say('walk or steer')], ['Shift', say('run, gallop, wheelie')], [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess, read a sign')]]);
+/** The keyboard guide is still drawn as key/description pairs. */
+const keys = (copy: CoverCopy): [string, string][] => [
+  ['W A S D', copy.steer], ['Shift', say('run, gallop, wheelie')],
+  [say('Space'), say('sword, or jump on a ride')], ['E', say('ride, get off, play chess, read a sign')],
+];
+
+/** Pixels of the stick, drag, tap and jump marks, from left to right. */
+const MARKS = [
+  ['..#..', '.###.', '..#..', '..#..', '#####'],
+  ['.....', '.#.#.', '#####', '.#.#.', '.....'],
+  ['..#..', '.....', '#.#.#', '..#..', '..#..'],
+  ['..#..', '.###.', '#.#.#', '..#..', '..#..'],
+];
+
+/** Writes a line in the page face, optionally fitting it between two margins. */
+type Write = (text: string, y: number, size: number, x?: number, align?: CanvasTextAlign, max?: number) => void;
+
+/** Wraps at spaces into at most three lines, which the letterer can fit further. */
+function breakCopy(pen: OffscreenCanvasRenderingContext2D, text: string, max: number): string[] {
+  const rows = [''];
+  for (const word of text.split(/\s+/)) {
+    const i = rows.length - 1;
+    const line = `${rows[i]} ${word}`.trim();
+    if (rows[i] && i < 2 && pen.measureText(line).width > max) rows.push(word);
+    else rows[i] = line;
+  }
+  return rows;
+}
+
+/** Integer scale for legible, crisp touch instructions in the low-resolution texture. */
+const touchScale = (height: number): number => Math.max(1, Math.round(height / innerHeight));
+
+/** Four touch controls fit in one row, with a small mark and room to wrap each description. */
+function drawTouch(pen: OffscreenCanvasRenderingContext2D, write: Write, top: number, copy: CoverCopy): void {
+  const scale = touchScale(pen.canvas.height);
+  const cell = Math.min(96 * scale, (pen.canvas.width - 76) / 4);
+  const touch = [[copy.stick, copy.steer], [copy.drag, copy.look], [copy.tap, copy.go], [copy.jump, copy.ramp]];
+  touch.forEach(([label, description], i) => {
+    const x = Math.round(pen.canvas.width / 2 + (i - 1.5) * cell);
+    MARKS[i].forEach((row, y) => [...row].forEach((pixel, j) => {
+      if (pixel === '#') pen.fillRect(x + (j - 2) * scale, top + y * scale, scale, scale);
+    }));
+    write(label, top + 21 * scale, 16 * scale, x, 'center', cell - 6);
+    const size = 12 * scale;
+    pen.font = `${size}px ChiKareGo2`;
+    breakCopy(pen, description, cell - 6).forEach((text, j) => write(text, top + (35 + j * 13) * scale, size, x, 'center', cell - 6));
+  });
+}
 
 /** Draws a row of squares. One of them turns black for each part of the city that is ready. */
 function drawBar(pen: OffscreenCanvasRenderingContext2D, middle: number, top: number, ready: number): void {
@@ -102,46 +147,62 @@ function drawBar(pen: OffscreenCanvasRenderingContext2D, middle: number, top: nu
   }
 }
 
-/** Draws the front of the page for a part of the city that is ready, from 0 to 1. */
-function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number): void {
-  const { width, height } = pen.canvas;
-  const middle = Math.round(width / 2);
-  // A phone on its side has no room for the list of the keys.
-  const low = height < 560;
-  const small = low || width < 560;
-  frame(pen);
-  const write = (text: string, y: number, size: number, x = middle, align: CanvasTextAlign = 'center'): void => {
+/** Writes crisp centered text between the sides of the page. */
+function letterer(pen: OffscreenCanvasRenderingContext2D): Write {
+  const middle = Math.round(pen.canvas.width / 2);
+  return (text, y, size, x = middle, align = 'center', max = pen.canvas.width - 76): void => {
     pen.font = `${size}px ChiKareGo2`;
     pen.textAlign = align;
     // A line of odd width moves by half a pixel, so that its letters stay on whole pixels.
     const half = align === 'center' ? (Math.round(pen.measureText(text).width) % 2) / 2 : 0;
-    pen.fillText(text, x + half, Math.round(y));
+    pen.fillText(text, x + half, Math.round(y), max);
   };
-  const lines = low ? [] : controls();
-  const line = small ? 22 : 33;
-  const size = small ? 16 : 32;
-  const title = Math.max(84, height * 0.145);
-  write('BOARDWALK', title, titleSize(width, height));
-  // The knight fills the room between the title and the texts. The buttons need 100 pixels of the page at the lower edge.
-  const top = title + height * 0.055;
-  const texts = 128 + line * 3 + lines.length * 22;
-  const room = Math.min(height * 0.34, width * 0.5, height - (100 * height) / innerHeight - texts - top);
-  const tall = room < 40 ? 0 : room;
-  const foot = Math.round(tall ? top + tall : title);
-  knight(pen, middle, foot, tall / 4.6);
+}
 
-  write(say('A CITY ON A CHESSBOARD'), foot + 44, size);
-  write(say('by Anu Sigdel'), foot + 46 + line, size);
-  write(say('founding engineer at Lora'), foot + 46 + line * 2, size);
-  write(say('engineering leader who still ships'), foot + 46 + line * 3, size);
-  const keys = foot + 80 + line * 3;
-  lines.forEach(([key, text], i) => {
-    write(key, keys + i * 22, 16, middle - 28, 'right');
-    write(text, keys + i * 22, 16, middle - 8, 'left');
-  });
-  const bar = keys + lines.length * 22 + 8;
+/** Fits the printed text and artwork above the stack of real DOM actions. */
+function pageLayout(width: number, height: number, actionTop: number, touch: boolean) {
+  const low = innerHeight < 450;
+  const small = low || width < 560;
+  const line = low ? 16 : small ? 22 : 33;
+  const size = small ? 16 : 32;
+  const title = low ? 64 : Math.max(84, height * 0.145);
+  const bar = Math.round(actionTop * height / innerHeight) - 35;
+  const guides = bar - (low ? 0 : touch ? 72 * touchScale(height) : 87);
+  const top = title + height * 0.055;
+  const intro = low ? 22 : 40;
+  const room = Math.min(height * 0.32, width * 0.5, guides - top - intro - line * 3 - 23);
+  return { low, line, size, title, guides, bar, intro, room, foot: Math.round(room >= 40 ? top + room : title) };
+}
+
+/** Draws the front of the page for a part of the city that is ready, from 0 to 1. */
+function printPage(pen: OffscreenCanvasRenderingContext2D, ready: number, copy: CoverCopy, actionTop: number): void {
+  const { width, height } = pen.canvas;
+  const middle = Math.round(width / 2);
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const { low, line, size, title, guides, bar, intro, room, foot } = pageLayout(width, height, actionTop, touch);
+  frame(pen);
+  const write = letterer(pen);
+  write('BOARDWALK', title, low ? 40 : titleSize(width, height));
+  if (room >= 40) knight(pen, middle, foot, room / 4.6);
+
+  write(copy.tagline, foot + intro, size);
+  write(copy.byline, foot + intro + line, size);
+  const bio = foot + intro + line * 2 + Math.round(3 * height / innerHeight);
+  write(copy.bioFirst, bio, size);
+  write(copy.bioSecond, bio + line, size);
+  if (!low) drawGuide(pen, write, guides, touch, copy);
   drawBar(pen, middle, bar, ready);
-  write(say(ready === 1 ? 'TEAR THE PAGE' : 'SETTING UP THE BOARD'), bar + 40, ready === 1 ? 32 : 16);
+  if (ready < 1) write(copy.loading, bar + 29, 16);
+}
+
+/** Draws the matching guide without changing what any key or gesture does. */
+function drawGuide(pen: OffscreenCanvasRenderingContext2D, write: Write, top: number, touch: boolean, copy: CoverCopy): void {
+  if (touch) return drawTouch(pen, write, top, copy);
+  const middle = Math.round(pen.canvas.width / 2);
+  keys(copy).forEach(([key, text], i) => {
+    write(key, top + 12 + i * 20, 16, middle - 28, 'right', middle - 68);
+    write(text, top + 12 + i * 20, 16, middle - 8, 'left', middle - 32);
+  });
 }
 
 /** The sheet with its WebGL picture; a small program of its own, because the city is still loading behind it. */
@@ -188,9 +249,9 @@ class PaperView {
   }
 
   /** Prints the page again. */
-  print(ready: number): void {
+  print(ready: number, copy: CoverCopy, actionTop: number): void {
     const { gl } = this;
-    printPage(this.page, ready);
+    printPage(this.page, ready, copy, actionTop);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, this.page.canvas);
     this.draw();
   }
@@ -235,6 +296,12 @@ export class Paper {
   /** Elements in front of the city, and the sheet in them (null without WebGL). */
   private readonly box = document.createElement('div');
   private readonly button = document.createElement('button');
+  /** The action stack overlays the sheet but leaves the drag area open. */
+  private readonly actions = document.createElement('div');
+  private readonly cue = document.createElement('span');
+  private readonly skip = document.createElement('a');
+  /** True after load failure, so a later copy refresh keeps the retry action. */
+  private failed = false;
   private view: PaperView | null = null;
   /** Part of the city that is ready, and true from the first touch, when the sheet starts to move. */
   private part = 0;
@@ -244,19 +311,19 @@ export class Paper {
   /** Ends the promise `opened`. */
   private finish = (): void => {};
 
-  constructor() {
+  constructor(private copy: CoverCopy) {
     this.opened = new Promise((done) => { this.finish = done; });
     this.box.className = 'paper';
     this.box.role = 'dialog';
-    this.box.ariaLabel = say('Boardwalk, a city on a chessboard');
     this.button.type = 'button';
     this.button.onclick = () => { if (this.part === 1) this.open(); };
-    const skip = Object.assign(document.createElement('a'), { href: '/about', textContent: say('Skip the game') });
-    const row = document.createElement('p');
-    row.append(this.button, skip);
-    this.box.append(row);
+    this.skip.href = '/about';
+    this.cue.className = 'paper-cue';
+    this.actions.className = 'paper-actions';
+    this.actions.append(this.button, this.cue, this.skip);
+    this.box.append(this.actions);
     document.body.append(this.box);
-    this.ready = 0;
+    this.changeCopy(copy);
     this.button.focus();
     void typeface.then(() => {
       this.hang();
@@ -269,15 +336,38 @@ export class Paper {
   set ready(part: number) {
     const news = Math.floor(part * SQUARES) !== Math.floor(this.part * SQUARES);
     this.part = part;
-    this.button.ariaDisabled = String(part < 1);
-    this.button.textContent = part < 1 ? `${Math.floor(part * 100)}%` : say('Open');
-    if (news) this.view?.print(part);
+    this.updateActions();
+    if (news) this.reprint();
+  }
+
+  /** Replaces all cover words together, even if the city is still loading. */
+  changeCopy(copy: CoverCopy): void {
+    if (!this.box.isConnected || this.falling) return;
+    this.copy = copy;
+    this.box.ariaLabel = copy.label;
+    this.cue.textContent = copy.tear;
+    this.skip.textContent = copy.skip;
+    this.updateActions();
+    this.reprint();
+  }
+
+  /** Updates the loading action and keeps the tear cue out of the tab order. */
+  private updateActions(): void {
+    this.button.ariaDisabled = String(this.part < 1 && !this.failed);
+    this.button.textContent = this.failed ? this.copy.retry : this.part < 1 ? `${Math.floor(this.part * 100)}%` : this.copy.open;
+    this.actions.classList.toggle('paper-ready', this.part === 1 && !this.failed);
+  }
+
+  /** Updates the printed part of the cover without resetting the sheet. */
+  private reprint(): void {
+    this.view?.print(this.part, this.copy, this.actions.offsetTop);
   }
 
   /** Tells that the city cannot come, with a button for the next try. */
   fail(): void {
-    this.button.textContent = say('The city did not load. Try again');
-    this.button.ariaDisabled = 'false';
+    this.failed = true;
+    this.updateActions();
+    this.reprint();
     this.button.onclick = () => location.reload();
   }
 
@@ -293,7 +383,7 @@ export class Paper {
     this.box.prepend(canvas);
     const gl = canvas.getContext('webgl2', { antialias: false });
     this.view = gl && new PaperView(innerWidth, innerHeight, canvas, gl);
-    this.view?.print(this.part);
+    this.reprint();
     canvas.onpointerdown = (e) => {
       canvas.setPointerCapture(e.pointerId);
       this.moving = true;

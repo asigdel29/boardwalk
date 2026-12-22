@@ -138,7 +138,7 @@ p.question { width: fit-content; max-width: calc(100vw - 24px); margin: 0; text-
 .question button { float: right; margin-left: 10px; }
 
 /* Round rectangles of the period for the controls over the picture. */
-.pad button, .status button, .paper button, .paper a, .question button {
+.pad button, .status button, .paper button, .question button {
   min-height: 44px;
   padding: 0 16px;
   background: #fff;
@@ -161,17 +161,24 @@ kbd { font: inherit; padding-left: 8px; }
 .paper { position: fixed; inset: 0; z-index: 2; touch-action: none; }
 .paper canvas { width: 100%; height: 100%; cursor: grab; }
 .paper canvas:active { cursor: grabbing; }
-.paper p {
+.paper-actions {
   position: absolute;
-  inset: auto 0 max(44px, env(safe-area-inset-bottom));
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  margin: 0;
+  inset: auto 34px max(32px, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 4px;
   pointer-events: none;
 }
-.paper :is(button, a) { min-width: 92px; pointer-events: auto; }
-.paper a { display: grid; place-items: center; text-decoration: none; }
+.paper button { min-width: 92px; }
+.paper :is(button, a) { pointer-events: auto; background: #fff; }
+.paper a { display: grid; place-items: center; min-height: 44px; padding: 0 8px; font-size: 14px; text-decoration: underline; }
+.paper-cue { align-self: center; font-size: 20px; text-align: center; visibility: hidden; min-height: 22px; }
+.paper-ready .paper-cue { visibility: visible; animation: paper-cue 2.6s ease-in-out infinite; }
+@keyframes paper-cue { 50% { opacity: .65; } }
+@media (prefers-reduced-motion: reduce) {
+  .paper-ready .paper-cue { animation: none; }
+}
+
 a { color: inherit; text-underline-offset: 3px; }
 
 .status {
