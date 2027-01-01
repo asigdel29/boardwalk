@@ -18,17 +18,17 @@
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
-    "posthog-js": "^1.467.2",
+    "posthog-js": "^1.467.16",
     "preact": "^11.3.0",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@types/ws": "^8.18.2",
-    "turbo": "^2.11.17",
+    "turbo": "^2.11.18",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   }
 }
